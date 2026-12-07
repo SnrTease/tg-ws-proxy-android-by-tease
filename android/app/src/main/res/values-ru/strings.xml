@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_home">Главная</string>
+    <string name="tab_settings">Настройки</string>
+    <string name="tab_logs">Логи</string>
+
+    <string name="status_running">Прокси работает</string>
+    <string name="status_stopped">Прокси остановлен</string>
+    <string name="status_starting">Запуск…</string>
+    <string name="status_error">Ошибка</string>
+    <string name="status_listening">Слушает %1$s</string>
+
+    <string name="btn_start">Запустить</string>
+    <string name="btn_stop">Остановить</string>
+    <string name="btn_open_telegram">Подключить в Telegram</string>
+    <string name="btn_copy_link">Скопировать ссылку</string>
+    <string name="btn_copy">Копировать</string>
+    <string name="toast_link_copied">Ссылка скопирована. Отправьте её себе в Telegram («Избранное») и нажмите на неё.</string>
+    <string name="toast_no_telegram">Telegram не найден — ссылка скопирована в буфер обмена.</string>
+    <string name="toast_copied">Скопировано</string>
+
+    <string name="how_title">Как подключить Telegram</string>
+    <string name="how_auto">Нажмите «Подключить в Telegram» — Telegram предложит подключиться к прокси.</string>
+    <string name="how_manual">Вручную: Telegram → Настройки → Данные и память → Прокси → Добавить прокси → MTProto:</string>
+    <string name="label_server">Сервер</string>
+    <string name="label_port">Порт</string>
+    <string name="label_secret">Ключ</string>
+    <string name="how_media_tip">Не грузятся фото/видео? В настройках DC → IP оставьте только 4:149.154.167.220 или очистите поле.</string>
+    <string name="how_calls_tip">Звонки: аудио/видеозвонки Telegram идут по UDP (MTProto-прокси не поддерживает UDP-трафик). В Telegram: Настройки → Данные и память → Прокси → отключите «Использовать для звонков».</string>
+
+    <string name="strategy_title">Стратегия подключения</string>
+    <string name="strategy_subtitle">Переключайте режим, если прокси перестал отвечать:</string>
+    <string name="strategy_cf_http">Cloudflare (HTTP 80)</string>
+    <string name="strategy_cf_http_desc">Порт 80 без зависаний TLS. Быстрый и лёгкий (РФ)</string>
+    <string name="strategy_direct">Прямой DC (IP + Fronting)</string>
+    <string name="strategy_direct_desc">Прямой маршрут к серверам Telegram в обход Cloudflare</string>
+    <string name="strategy_hybrid">Гибридный (Авто)</string>
+    <string name="strategy_hybrid_desc">Прямой DC с пулом + резерв через Cloudflare</string>
+    <string name="strategy_cf_tls">Cloudflare TLS (443)</string>
+    <string name="strategy_cf_tls_desc">Защищённый порт 443. Если порт 80 заблокирован</string>
+    <string name="strategy_custom">Пользовательская</string>
+    <string name="strategy_custom_desc">Ручные параметры из вкладки «Настройки»</string>
+    <string name="toast_strategy_switched">Включена стратегия: %1$s</string>
+
+    <string name="stats_title">Статистика</string>
+    <string name="stat_active">Активные соединения</string>
+    <string name="stat_total">Всего соединений</string>
+    <string name="stat_ws">Прямой WebSocket</string>
+    <string name="stat_cf">Через Cloudflare</string>
+    <string name="stat_tcp">TCP fallback</string>
+    <string name="stat_bad">Отклонено (неверный ключ)</string>
+    <string name="stat_traffic">Трафик ↑ / ↓</string>
+    <string name="stat_pool">Попадания в WS-пул</string>
+
+    <string name="battery_title">Работа в фоне</string>
+    <string name="battery_text">Чтобы Android не останавливал прокси в фоне, отключите для приложения оптимизацию батареи.</string>
+    <string name="battery_button">Отключить оптимизацию</string>
+    <string name="notif_perm_text">Разрешите уведомления, чтобы статус прокси был виден, пока он работает.</string>
+    <string name="notif_perm_button">Разрешить</string>
+
+    <string name="err_port_busy">Не удалось запустить прокси: порт уже используется другим приложением. Измените порт в настройках.</string>
+    <string name="err_permission">Не удалось запустить прокси: доступ к адресу/порту запрещён. Используйте порт в диапазоне 1024–65535.</string>
+    <string name="err_bad_address">Не удалось запустить прокси: некорректный или недоступный адрес. Проверьте IP-адрес в настройках.</string>
+    <string name="err_config">Ошибка конфигурации DC → IP: %1$s</string>
+    <string name="err_other">Не удалось запустить прокси: %1$s</string>
+
+    <string name="notif_channel">Состояние прокси</string>
+    <string name="notif_title_running">Прокси работает</string>
+    <string name="notif_text">%1$s · активных: %2$d · ↑%3$s ↓%4$s</string>
+    <string name="notif_action_telegram">Telegram</string>
+
+    <string name="section_mtproto">Подключение MTProto</string>
+    <string name="label_host">IP-адрес</string>
+    <string name="tip_host">127.0.0.1 — только этот телефон; 0.0.0.0 — также другие устройства в вашей сети.</string>
+    <string name="tip_port">В Telegram должен быть указан тот же порт.</string>
+    <string name="btn_regenerate">Новый ключ</string>
+    <string name="tip_secret">32 hex-символа. После смены ключа прокси нужно заново добавить в Telegram.</string>
+
+    <string name="section_dc">Датацентры Telegram (DC → IP)</string>
+    <string name="label_dc_hint">По одному правилу на строку, формат: номер:IP</string>
+    <string name="tip_dc">Для указанных DC прокси открывает WebSocket-соединения к этим IP. Остальные DC идут через Cloudflare. Если не работают медиа, но работает CF-прокси, попробуйте убрать строку 2:149.154.167.220.</string>
+
+    <string name="section_cfproxy">Cloudflare Proxy</string>
+    <string name="label_cf_enable">Включить CF-прокси</string>
+    <string name="tip_cfproxy">Использовать Cloudflare-прокси для недоступных датацентров.</string>
+    <string name="label_cf_custom">Указать свои домены</string>
+    <string name="label_domains">Домены (через запятую)</string>
+    <string name="tip_cfproxy_domain">Ваши собственные домены, проксируемые через Cloudflare. Если не указаны — выбираются автоматически из поддерживаемых.</string>
+
+    <string name="section_cfworker">Cloudflare Worker</string>
+    <string name="label_cfworker_enable">Использовать Cloudflare Worker</string>
+    <string name="tip_cfworker">Домены Worker (например, name.account.workers.dev). Прокси передаёт через них подключение к DC Telegram по IP; пробуются раньше других способов.</string>
+
+    <string name="btn_test">Тест</string>
+    <string name="test_running">Проверка…</string>
+    <string name="test_title">Проверка доступности</string>
+    <string name="test_all_ok">✓ Все %1$d серверов доступны через %2$s.</string>
+    <string name="test_auto_ok">✓ CF-прокси работает. Доступно серверов: %1$d из %2$d.</string>
+    <string name="test_auto_fail">✗ Ни один из автоматических CF-доменов не отвечает.</string>
+    <string name="test_none_ok">✗ Ни один сервер не отвечает через %1$s.</string>
+    <string name="test_dc_ok">DC%1$d: OK</string>
+    <string name="test_dc_fail">DC%1$d: %2$s</string>
+    <string name="test_no_domains">Сначала укажите хотя бы один домен.</string>
+
+    <string name="section_advanced">Дополнительно</string>
+    <string name="label_no_secure">Выключить TLS для CF-прокси и CF-worker</string>
+    <string name="tip_no_secure">Использовать порт 80 для подключений CF-прокси и CF-worker.</string>
+    <string name="label_pool_size">Пул WebSocket-сессий на DC</string>
+    <string name="tip_pool">Сколько готовых WebSocket-соединений держать для каждого датацентра. 0 отключает прямой маршрут DC → IP.</string>
+    <string name="label_buf_kb">Буфер сокета, КБ</string>
+    <string name="label_force_test_dc">Принудительно тестовые датацентры Telegram</string>
+    <string name="label_verbose">Подробное логирование</string>
+    <string name="label_log_mb">Макс. размер лога, МБ</string>
+
+    <string name="section_android">Android</string>
+    <string name="label_autostart">Запускать при включении телефона</string>
+    <string name="label_wakelock">Не давать процессору засыпать</string>
+    <string name="tip_wakelock">Помогает на прошивках, агрессивно замораживающих фоновые приложения; расходует больше батареи.</string>
+
+    <string name="btn_save">Сохранить</string>
+    <string name="toast_saved">Настройки сохранены</string>
+    <string name="toast_saved_restarted">Настройки сохранены, прокси перезапущен</string>
+
+    <string name="validation_bad_host">Некорректный IP-адрес.</string>
+    <string name="validation_bad_port">Порт должен быть числом 1–65535.</string>
+    <string name="validation_bad_secret_len">Ключ должен содержать ровно 32 hex-символа (16 байт).</string>
+    <string name="validation_bad_secret_hex">Ключ должен состоять только из hex-символов (0-9, a-f).</string>
+    <string name="validation_dc_format">Неверный формат DC:IP: %1$s</string>
+    <string name="validation_dc_invalid">Неверная запись DC:IP: %1$s</string>
+    <string name="validation_bad_number">Проверьте числовые поля.</string>
+
+    <string name="logs_empty">Записей в логе пока нет.</string>
+    <string name="btn_share">Поделиться</string>
+    <string name="btn_clear">Очистить</string>
+    <string name="btn_close">Закрыть</string>
+
+    <string name="about">Android-порт tg-ws-proxy %1$s (лицензия MIT)</string>
+</resources>

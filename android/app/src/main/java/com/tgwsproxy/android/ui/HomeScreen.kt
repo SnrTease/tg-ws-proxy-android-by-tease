@@ -1,0 +1,412 @@
+package com.tgwsproxy.android.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tgwsproxy.android.R
+import com.tgwsproxy.android.core.ProxyConfig
+import com.tgwsproxy.android.core.Stats
+import com.tgwsproxy.android.core.humanBytes
+import com.tgwsproxy.android.data.AppSettings
+import com.tgwsproxy.android.data.ProxyStrategy
+import com.tgwsproxy.android.data.SettingsRepository
+import com.tgwsproxy.android.service.ProxyService
+import com.tgwsproxy.android.service.ProxyState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+// POST_NOTIFICATIONS is only requested when needsNotifPermission (API 33+) is true.
+@SuppressLint("InlinedApi")
+@Composable
+fun HomeScreen(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val repo = remember { SettingsRepository.get(ctx) }
+    val settings by repo.settings.collectAsStateWithLifecycle()
+    val status by ProxyState.status.collectAsStateWithLifecycle()
+    val stats by ProxyState.stats.collectAsStateWithLifecycle()
+
+    var resumeTick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumeTick++ }
+    val needsNotifPermission = remember(resumeTick) {
+        Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    }
+    val batteryOptimized = remember(resumeTick) { !isIgnoringBatteryOptimizations(ctx) }
+
+    // Link host may need a (tiny) network lookup for 0.0.0.0, so compute it off the main thread.
+    val linkHost by produceState(initialValue = settings.host, settings.host) {
+        value = withContext(Dispatchers.IO) { ProxyConfig.linkHost(settings.host) }
+    }
+    val link = (status as? ProxyState.Status.Running)?.link ?: linkFor(settings, linkHost)
+    val active = status is ProxyState.Status.Running || status is ProxyState.Status.Starting
+
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StatusCard(status)
+
+        StrategyCard(
+            currentStrategy = settings.strategy,
+            onSelect = { strat ->
+                val newSettings = settings.withStrategy(strat)
+                repo.update(newSettings)
+                ProxyService.restartIfRunning(ctx)
+                Toast.makeText(
+                    ctx,
+                    ctx.getString(R.string.toast_strategy_switched, strategyTitle(ctx, strat)),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+
+        if (active) {
+            OutlinedButton(
+                onClick = { ProxyService.stop(ctx) },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.btn_stop))
+            }
+        } else {
+            Button(
+                onClick = {
+                    if (needsNotifPermission) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    ProxyService.start(ctx)
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.btn_start))
+            }
+        }
+
+        FilledTonalButton(onClick = { openInTelegram(ctx, link) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.btn_open_telegram))
+        }
+        OutlinedButton(
+            onClick = { copyToClipboard(ctx, link, R.string.toast_link_copied) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.btn_copy_link))
+        }
+
+        if (needsNotifPermission) {
+            HintCard(
+                text = stringResource(R.string.notif_perm_text),
+                action = stringResource(R.string.notif_perm_button),
+            ) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+
+        if (batteryOptimized) {
+            HintCard(
+                title = stringResource(R.string.battery_title),
+                text = stringResource(R.string.battery_text),
+                action = stringResource(R.string.battery_button),
+            ) { requestIgnoreBatteryOptimizations(ctx) }
+        }
+
+        if (status is ProxyState.Status.Running || stats.total > 0) {
+            StatsCard(stats)
+        }
+
+        HowToCard(settings, linkHost)
+
+        Text(
+            stringResource(R.string.how_media_tip),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            stringResource(R.string.how_calls_tip),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun linkFor(s: AppSettings, linkHost: String) =
+    "tg://proxy?server=$linkHost&port=${s.port}&secret=dd${s.secret.lowercase()}"
+
+@Composable
+private fun StatusCard(status: ProxyState.Status) {
+    val (color, title) = when (status) {
+        is ProxyState.Status.Running -> Color(0xFF2E9E5B) to stringResource(R.string.status_running)
+        ProxyState.Status.Starting -> Color(0xFFE0A100) to stringResource(R.string.status_starting)
+        is ProxyState.Status.Failed -> MaterialTheme.colorScheme.error to stringResource(R.string.status_error)
+        ProxyState.Status.Stopped -> MaterialTheme.colorScheme.outline to stringResource(R.string.status_stopped)
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                when (status) {
+                    is ProxyState.Status.Running -> Text(
+                        stringResource(R.string.status_listening, "${status.host}:${status.port}"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    is ProxyState.Status.Failed -> Text(
+                        failMessage(status),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun failMessage(f: ProxyState.Status.Failed): String = when (f.reason) {
+    ProxyState.FailReason.PORT_BUSY -> stringResource(R.string.err_port_busy)
+    ProxyState.FailReason.PERMISSION -> stringResource(R.string.err_permission)
+    ProxyState.FailReason.BAD_ADDRESS -> stringResource(R.string.err_bad_address)
+    ProxyState.FailReason.CONFIG -> stringResource(R.string.err_config, f.detail)
+    ProxyState.FailReason.OTHER -> stringResource(R.string.err_other, f.detail)
+}
+
+@Composable
+private fun HintCard(title: String? = null, text: String, action: String, onAction: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            if (title != null) Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(action) }
+        }
+    }
+}
+
+@Composable
+private fun StatsCard(s: Stats.Snapshot) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.stats_title), style = MaterialTheme.typography.titleSmall)
+            StatRow(stringResource(R.string.stat_active), s.active.toString())
+            StatRow(stringResource(R.string.stat_total), s.total.toString())
+            StatRow(stringResource(R.string.stat_ws), s.ws.toString())
+            StatRow(stringResource(R.string.stat_cf), s.cfproxy.toString())
+            StatRow(stringResource(R.string.stat_tcp), s.tcpFallback.toString())
+            StatRow(stringResource(R.string.stat_bad), s.bad.toString())
+            val pool = s.poolHits + s.poolMisses
+            StatRow(stringResource(R.string.stat_pool), if (pool > 0) "${s.poolHits}/$pool" else "—")
+            StatRow(stringResource(R.string.stat_traffic), "${humanBytes(s.bytesUp)} / ${humanBytes(s.bytesDown)}")
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun HowToCard(s: AppSettings, linkHost: String) {
+    val ctx = LocalContext.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.how_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.how_auto), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.how_manual), style = MaterialTheme.typography.bodyMedium)
+            // No SelectionContainer here: it grabs initial focus and scrolls the screen on launch.
+            MonoRow(stringResource(R.string.label_server), linkHost)
+            MonoRow(stringResource(R.string.label_port), s.port.toString())
+            MonoRow(stringResource(R.string.label_secret), "dd${s.secret.lowercase()}")
+            TextButton(
+                onClick = { copyToClipboard(ctx, "dd${s.secret.lowercase()}") },
+                colors = ButtonDefaults.textButtonColors(),
+                modifier = Modifier.align(Alignment.End),
+            ) { Text(stringResource(R.string.btn_copy) + " " + stringResource(R.string.label_secret).lowercase()) }
+        }
+    }
+}
+
+@Composable
+private fun MonoRow(label: String, value: String) {
+    Row {
+        Text("$label: ", style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(ctx: Context): Boolean {
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return pm.isIgnoringBatteryOptimizations(ctx.packageName)
+}
+
+@SuppressLint("BatteryLife")
+private fun requestIgnoreBatteryOptimizations(ctx: Context) {
+    try {
+        ctx.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")),
+        )
+    } catch (_: Exception) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (_: Exception) {
+        }
+    }
+}
+
+@Composable
+private fun StrategyCard(
+    currentStrategy: String,
+    onSelect: (ProxyStrategy) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.strategy_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(R.string.strategy_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+
+            val strategies = listOf(
+                ProxyStrategy.CLOUDFLARE_HTTP,
+                ProxyStrategy.DIRECT_DC,
+                ProxyStrategy.HYBRID,
+                ProxyStrategy.CLOUDFLARE_TLS,
+            )
+
+            for (strat in strategies) {
+                val selected = currentStrategy == strat.id
+                val (title, desc) = strategyInfo(strat)
+                Surface(
+                    onClick = { onSelect(strat) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small,
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelect(strat) },
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun strategyInfo(strat: ProxyStrategy): Pair<String, String> = when (strat) {
+    ProxyStrategy.CLOUDFLARE_HTTP -> stringResource(R.string.strategy_cf_http) to stringResource(R.string.strategy_cf_http_desc)
+    ProxyStrategy.DIRECT_DC -> stringResource(R.string.strategy_direct) to stringResource(R.string.strategy_direct_desc)
+    ProxyStrategy.HYBRID -> stringResource(R.string.strategy_hybrid) to stringResource(R.string.strategy_hybrid_desc)
+    ProxyStrategy.CLOUDFLARE_TLS -> stringResource(R.string.strategy_cf_tls) to stringResource(R.string.strategy_cf_tls_desc)
+    ProxyStrategy.CUSTOM -> stringResource(R.string.strategy_custom) to stringResource(R.string.strategy_custom_desc)
+}
+
+private fun strategyTitle(ctx: Context, strat: ProxyStrategy): String = when (strat) {
+    ProxyStrategy.CLOUDFLARE_HTTP -> ctx.getString(R.string.strategy_cf_http)
+    ProxyStrategy.DIRECT_DC -> ctx.getString(R.string.strategy_direct)
+    ProxyStrategy.HYBRID -> ctx.getString(R.string.strategy_hybrid)
+    ProxyStrategy.CLOUDFLARE_TLS -> ctx.getString(R.string.strategy_cf_tls)
+    ProxyStrategy.CUSTOM -> ctx.getString(R.string.strategy_custom)
+}

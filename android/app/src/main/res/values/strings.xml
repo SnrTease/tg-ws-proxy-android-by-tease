@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">TG WS Proxy</string>
+
+    <string name="tab_home">Home</string>
+    <string name="tab_settings">Settings</string>
+    <string name="tab_logs">Logs</string>
+
+    <string name="status_running">Proxy is running</string>
+    <string name="status_stopped">Proxy is stopped</string>
+    <string name="status_starting">Starting…</string>
+    <string name="status_error">Error</string>
+    <string name="status_listening">Listening on %1$s</string>
+
+    <string name="btn_start">Start</string>
+    <string name="btn_stop">Stop</string>
+    <string name="btn_open_telegram">Add to Telegram</string>
+    <string name="btn_copy_link">Copy link</string>
+    <string name="btn_copy">Copy</string>
+    <string name="toast_link_copied">Link copied. Send it to yourself in Telegram (Saved Messages) and tap it.</string>
+    <string name="toast_no_telegram">Telegram not found — the link was copied to the clipboard.</string>
+    <string name="toast_copied">Copied</string>
+
+    <string name="how_title">How to connect Telegram</string>
+    <string name="how_auto">Tap “Add to Telegram” — Telegram will offer to connect to the proxy.</string>
+    <string name="how_manual">Manually: Telegram → Settings → Data and Storage → Proxy → Add proxy → MTProto:</string>
+    <string name="label_server">Server</string>
+    <string name="label_port">Port</string>
+    <string name="label_secret">Secret</string>
+    <string name="how_media_tip">Photos or videos not loading? In Settings → DC → IP keep only 4:149.154.167.220, or clear the field.</string>
+    <string name="how_calls_tip">Calls: Telegram audio/video calls use UDP (MTProto proxy does not support UDP traffic). In Telegram: Settings → Data and Storage → Proxy → turn OFF "Use for calls".</string>
+
+    <string name="strategy_title">Connection Strategy</string>
+    <string name="strategy_subtitle">Switch strategies if the proxy stops responding:</string>
+    <string name="strategy_cf_http">Cloudflare (HTTP 80)</string>
+    <string name="strategy_cf_http_desc">Port 80 without TLS hangs. Fast and lightweight (Russia)</string>
+    <string name="strategy_direct">Direct DC (IP + Fronting)</string>
+    <string name="strategy_direct_desc">Direct route to Telegram servers bypassing Cloudflare</string>
+    <string name="strategy_hybrid">Hybrid (Auto)</string>
+    <string name="strategy_hybrid_desc">Direct DC pool with Cloudflare fallback</string>
+    <string name="strategy_cf_tls">Cloudflare TLS (443)</string>
+    <string name="strategy_cf_tls_desc">Secure port 443. If port 80 is filtered or blocked</string>
+    <string name="strategy_custom">Custom</string>
+    <string name="strategy_custom_desc">Manual settings from the Settings tab</string>
+    <string name="toast_strategy_switched">Strategy enabled: %1$s</string>
+
+    <string name="stats_title">Statistics</string>
+    <string name="stat_active">Active connections</string>
+    <string name="stat_total">Total connections</string>
+    <string name="stat_ws">Direct WebSocket</string>
+    <string name="stat_cf">Via Cloudflare</string>
+    <string name="stat_tcp">TCP fallback</string>
+    <string name="stat_bad">Rejected (bad secret)</string>
+    <string name="stat_traffic">Traffic ↑ / ↓</string>
+    <string name="stat_pool">WS pool hits</string>
+
+    <string name="battery_title">Background work</string>
+    <string name="battery_text">To keep Android from stopping the proxy in the background, disable battery optimization for this app.</string>
+    <string name="battery_button">Disable optimization</string>
+    <string name="notif_perm_text">Allow notifications so the proxy status stays visible while it is running.</string>
+    <string name="notif_perm_button">Allow</string>
+
+    <string name="err_port_busy">Could not start the proxy: the port is already in use by another app. Change the port in Settings.</string>
+    <string name="err_permission">Could not start the proxy: access to the address/port was denied. Use a port in the 1024–65535 range.</string>
+    <string name="err_bad_address">Could not start the proxy: invalid or unavailable listen address. Check the IP address in Settings.</string>
+    <string name="err_config">DC → IP configuration error: %1$s</string>
+    <string name="err_other">Could not start the proxy: %1$s</string>
+
+    <string name="notif_channel">Proxy status</string>
+    <string name="notif_title_running">Proxy is running</string>
+    <string name="notif_text">%1$s · active: %2$d · ↑%3$s ↓%4$s</string>
+    <string name="notif_action_telegram">Telegram</string>
+
+    <string name="section_mtproto">MTProto connection</string>
+    <string name="label_host">IP address</string>
+    <string name="tip_host">127.0.0.1 — only this phone; 0.0.0.0 — also other devices on your network.</string>
+    <string name="tip_port">Telegram must use the same port.</string>
+    <string name="btn_regenerate">New secret</string>
+    <string name="tip_secret">32 hex characters. Changing it requires re-adding the proxy in Telegram.</string>
+
+    <string name="section_dc">Telegram datacenters (DC → IP)</string>
+    <string name="label_dc_hint">One rule per line, format: number:IP</string>
+    <string name="tip_dc">The proxy opens WebSocket connections to these IPs for the listed DCs. Other DCs go through Cloudflare. If media does not load but CF proxy works, try removing 2:149.154.167.220.</string>
+
+    <string name="section_cfproxy">Cloudflare Proxy</string>
+    <string name="label_cf_enable">Enable CF proxy</string>
+    <string name="tip_cfproxy">Use Cloudflare proxy for unreachable datacenters.</string>
+    <string name="label_cf_custom">Use my own domains</string>
+    <string name="label_domains">Domains (comma-separated)</string>
+    <string name="tip_cfproxy_domain">Your own Cloudflare-proxied domains. If not set, supported domains are chosen automatically.</string>
+
+    <string name="section_cfworker">Cloudflare Worker</string>
+    <string name="label_cfworker_enable">Use Cloudflare Worker</string>
+    <string name="tip_cfworker">Worker domains (e.g. name.account.workers.dev). The proxy reaches Telegram DCs by IP through them; tried before other fallbacks.</string>
+
+    <string name="btn_test">Test</string>
+    <string name="test_running">Testing…</string>
+    <string name="test_title">Connectivity check</string>
+    <string name="test_all_ok">✓ All %1$d servers are reachable via %2$s.</string>
+    <string name="test_auto_ok">✓ CF proxy works. %1$d of %2$d servers are reachable.</string>
+    <string name="test_auto_fail">✗ None of the automatic CF domains respond.</string>
+    <string name="test_none_ok">✗ No server responds via %1$s.</string>
+    <string name="test_dc_ok">DC%1$d: OK</string>
+    <string name="test_dc_fail">DC%1$d: %2$s</string>
+    <string name="test_no_domains">Enter at least one domain first.</string>
+
+    <string name="section_advanced">Advanced</string>
+    <string name="label_no_secure">Disable TLS for CF proxy and CF worker</string>
+    <string name="tip_no_secure">Use port 80 for CF proxy and CF worker connections.</string>
+    <string name="label_pool_size">WebSocket pool size per DC</string>
+    <string name="tip_pool">How many ready WebSocket connections to keep for each datacenter. 0 disables the direct DC → IP route.</string>
+    <string name="label_buf_kb">Socket buffer, KB</string>
+    <string name="label_force_test_dc">Force Telegram test datacenters</string>
+    <string name="label_verbose">Verbose logging</string>
+    <string name="label_log_mb">Max log size, MB</string>
+
+    <string name="section_android">Android</string>
+    <string name="label_autostart">Start on device boot</string>
+    <string name="label_wakelock">Keep CPU awake while running</string>
+    <string name="tip_wakelock">Can help on aggressive firmwares that freeze background apps; uses more battery.</string>
+
+    <string name="btn_save">Save</string>
+    <string name="toast_saved">Settings saved</string>
+    <string name="toast_saved_restarted">Settings saved, proxy restarted</string>
+
+    <string name="validation_bad_host">Invalid IP address.</string>
+    <string name="validation_bad_port">Port must be a number 1–65535.</string>
+    <string name="validation_bad_secret_len">Secret must be exactly 32 hex characters (16 bytes).</string>
+    <string name="validation_bad_secret_hex">Secret must contain only hex characters (0-9, a-f).</string>
+    <string name="validation_dc_format">Invalid DC:IP format: %1$s</string>
+    <string name="validation_dc_invalid">Invalid DC:IP entry: %1$s</string>
+    <string name="validation_bad_number">Check the numeric fields.</string>
+
+    <string name="logs_empty">No log entries yet.</string>
+    <string name="btn_share">Share</string>
+    <string name="btn_clear">Clear</string>
+    <string name="btn_close">Close</string>
+
+    <string name="about">Android port of tg-ws-proxy %1$s (MIT License)</string>
+</resources>
