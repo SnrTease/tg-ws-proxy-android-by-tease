@@ -218,26 +218,8 @@ class Relay(
         val finished = AtomicBoolean(false)
         val reason = AtomicReference("normal")
 
-        val pingJob: java.util.concurrent.ScheduledFuture<*>? = try {
-            rt.scheduler.scheduleWithFixedDelay({
-                if (!finished.get() && !ws.closed) {
-                    rt.execute {
-                        if (!finished.get() && !ws.closed) {
-                            try {
-                                ws.ping()
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                }
-            }, 25, 25, java.util.concurrent.TimeUnit.SECONDS)
-        } catch (_: Exception) {
-            null
-        }
-
         fun finish(r: String?) {
             if (finished.compareAndSet(false, true)) {
-                pingJob?.cancel(false)
                 if (r != null) reason.set(r)
                 ws.close()
                 closeQuietly(c.socket)
@@ -306,7 +288,6 @@ class Relay(
             ProxyLog.d { "[${c.label}] ws->tcp ended: ${e.brief()}" }
             finish("upstream: ${e.brief()}")
         } finally {
-            pingJob?.cancel(false)
             finish(null)
             try {
                 up?.get()

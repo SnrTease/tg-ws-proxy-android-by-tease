@@ -1,6 +1,7 @@
 package com.tgwsproxy.android.core
 
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -9,10 +10,15 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.util.Base64
+import java.util.concurrent.Callable
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocket
@@ -21,15 +27,37 @@ import javax.net.ssl.SSLSocketFactory
 /** Platform hooks (Android installs its default hostname verifier here). */
 object NetPlatform {
     private class DnsEntry(val addrs: List<InetAddress>, val expiresAt: Long)
+    private class DohEndpoint(val ip: String, val host: String, val pathPrefix: String)
 
-    private const val DNS_TTL_MS = 60_000L
+    private const val DNS_TTL_MS = 5 * 60_000L
+    private const val SYSTEM_DNS_TIMEOUT_MS = 500L
+    private const val SYSTEM_DNS_COOLDOWN_MS = 5 * 60_000L
     private const val BAD_IP_COOLDOWN_MS = 5 * 60_000L
 
+    private val DOH_ENDPOINTS = listOf(
+        DohEndpoint("8.8.8.8", "dns.google", "/resolve"),
+        DohEndpoint("1.1.1.1", "cloudflare-dns.com", "/dns-query"),
+        DohEndpoint("8.8.4.4", "dns.google", "/resolve"),
+        DohEndpoint("1.0.0.1", "cloudflare-dns.com", "/dns-query"),
+    )
+
+    private val JSON_OBJ_RE = Regex("""\{[^{}]*\}""")
+    private val TYPE_A_RE = Regex(""""type"\s*:\s*1\b""")
+    private val DATA_IP_RE = Regex(""""data"\s*:\s*"(\d{1,3}(?:\.\d{1,3}){3})"""")
+
     private val dnsCache = ConcurrentHashMap<String, DnsEntry>()
+    private val inFlightDns = ConcurrentHashMap<String, CompletableFuture<List<InetAddress>>>()
     private val badEndpoints = ConcurrentHashMap<String, Long>()
     private val endpointLatencyMs = ConcurrentHashMap<String, Long>()
+
+    @Volatile
+    private var systemDnsBrokenUntil = 0L
+
     private val ipRaceExecutor = Executors.newCachedThreadPool { r ->
         Thread(r, "tgws-ip-race").apply { isDaemon = true }
+    }
+    private val dnsExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "tgws-dns").apply { isDaemon = true }
     }
 
     private fun nowMs(): Long = System.nanoTime() / 1_000_000
@@ -60,8 +88,98 @@ object NetPlatform {
         }
     }
 
+    private fun isUsableAddress(addr: InetAddress): Boolean =
+        !addr.isAnyLocalAddress && !addr.isLoopbackAddress && !addr.isMulticastAddress
+
+    private fun resolveSystemWithTimeout(host: String): List<InetAddress> {
+        val f = try {
+            dnsExecutor.submit(Callable {
+                InetAddress.getAllByName(host).filter(::isUsableAddress)
+            })
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return try {
+            f.get(SYSTEM_DNS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            f.cancel(true)
+            emptyList()
+        }
+    }
+
+    private fun resolveViaDoh(host: String): List<InetAddress> {
+        val qName = URLEncoder.encode(host, "UTF-8")
+        for (ep in DOH_ENDPOINTS) {
+            try {
+                val addr = InetAddress.getByName(ep.ip)
+                val sock = connectSingle(
+                    addr = addr,
+                    host = ep.ip,
+                    port = 443,
+                    timeoutMs = 2_000,
+                    bufferSize = 16 * 1024,
+                    tls = true,
+                    sni = ep.host,
+                    verifyHost = true,
+                )
+                sock.use { s ->
+                    s.soTimeout = 2_000
+                    val req = "GET ${ep.pathPrefix}?name=$qName&type=A HTTP/1.0\r\n" +
+                        "Host: ${ep.host}\r\n" +
+                        "Accept: application/dns-json\r\n" +
+                        "Connection: close\r\n\r\n"
+                    val out = s.getOutputStream()
+                    out.write(req.toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                    val buf = ByteArrayOutputStream()
+                    val inp = s.getInputStream()
+                    val tmp = ByteArray(4096)
+                    while (true) {
+                        val n = inp.read(tmp)
+                        if (n < 0) break
+                        buf.write(tmp, 0, n)
+                        if (buf.size() > 64 * 1024) break
+                    }
+                    val text = buf.toString("UTF-8")
+                    val body = text.substringAfter("\r\n\r\n", "")
+                    if (body.isEmpty()) continue
+                    val ips = ArrayList<InetAddress>()
+                    for (obj in JSON_OBJ_RE.findAll(body)) {
+                        val block = obj.value
+                        if (!TYPE_A_RE.containsMatchIn(block)) continue
+                        val ip = DATA_IP_RE.find(block)?.groupValues?.getOrNull(1) ?: continue
+                        if (!ConfigParsing.isIpv4Literal(ip)) continue
+                        val parsed = InetAddress.getByName(ip)
+                        if (isUsableAddress(parsed)) ips.add(parsed)
+                    }
+                    if (ips.isNotEmpty()) return ips
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return emptyList()
+    }
+
+    private fun resolveHostUncached(host: String): List<InetAddress> {
+        val now = nowMs()
+        if (now >= systemDnsBrokenUntil) {
+            val sys = resolveSystemWithTimeout(host)
+            if (sys.isNotEmpty()) return sys
+            val doh = resolveViaDoh(host)
+            if (doh.isNotEmpty()) {
+                systemDnsBrokenUntil = nowMs() + SYSTEM_DNS_COOLDOWN_MS
+                ProxyLog.w("System DNS failed/timed out for $host; switched to DoH bypass for 5m")
+                return doh
+            }
+            return emptyList()
+        }
+        val doh = resolveViaDoh(host)
+        if (doh.isNotEmpty()) return doh
+        return resolveSystemWithTimeout(host)
+    }
+
     private fun resolveTargets(host: String, port: Int): List<InetAddress> {
-        if (ConfigParsing.isIpv4Literal(host) || ':' in host) {
+        if (ConfigParsing.isIpv4Literal(host) || ':' in host || host.equals("localhost", ignoreCase = true)) {
             return try {
                 listOf(InetAddress.getByName(host))
             } catch (_: Exception) {
@@ -69,13 +187,39 @@ object NetPlatform {
             }
         }
         val now = nowMs()
-        val cached = dnsCache[host]?.takeIf { now < it.expiresAt }?.addrs
-        val rawAddrs = cached ?: try {
-            InetAddress.getAllByName(host).toList().also {
-                if (it.isNotEmpty()) dnsCache[host] = DnsEntry(it, now + DNS_TTL_MS)
+        val rawAddrs = dnsCache[host]?.takeIf { now < it.expiresAt }?.addrs ?: run {
+            val existing = inFlightDns[host]
+            if (existing != null) {
+                try {
+                    existing.get(5_000, TimeUnit.MILLISECONDS)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else {
+                val created = CompletableFuture<List<InetAddress>>()
+                val prev = inFlightDns.putIfAbsent(host, created)
+                if (prev != null) {
+                    try {
+                        prev.get(5_000, TimeUnit.MILLISECONDS)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else {
+                    try {
+                        val resolved = resolveHostUncached(host)
+                        if (resolved.isNotEmpty()) {
+                            dnsCache[host] = DnsEntry(resolved, nowMs() + DNS_TTL_MS)
+                        }
+                        created.complete(resolved)
+                        resolved
+                    } catch (t: Throwable) {
+                        created.complete(emptyList())
+                        emptyList()
+                    } finally {
+                        inFlightDns.remove(host, created)
+                    }
+                }
             }
-        } catch (_: Exception) {
-            emptyList()
         }
         if (rawAddrs.isEmpty()) return emptyList()
 
@@ -107,8 +251,9 @@ object NetPlatform {
         verifyHost: Boolean,
     ): Socket {
         val targets = resolveTargets(host, port)
-        if (targets.size <= 1) {
-            return connectSingle(targets.firstOrNull(), host, port, timeoutMs, bufferSize, tls, sni, verifyHost)
+        if (targets.isEmpty()) throw UnknownHostException(host)
+        if (targets.size == 1) {
+            return connectSingle(targets[0], host, port, timeoutMs, bufferSize, tls, sni, verifyHost)
         }
         var lastException: Throwable? = null
         val won = ConnectRace<Socket>(

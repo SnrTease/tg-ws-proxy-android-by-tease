@@ -9,7 +9,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -218,13 +217,32 @@ class ProxyService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, getString(R.string.btn_stop), stop)
         if (link != null) {
-            val tg = PendingIntent.getActivity(
-                this, 2, Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            b.addAction(0, getString(R.string.notif_action_telegram), tg)
+            launchTelegramIntent()?.let { tgIntent ->
+                val tg = PendingIntent.getActivity(
+                    this, 2, tgIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                b.addAction(0, getString(R.string.notif_action_telegram), tg)
+            }
         }
         return b.build()
+    }
+
+    private fun launchTelegramIntent(): Intent? {
+        val packages = listOf(
+            "org.telegram.messenger",
+            "org.telegram.messenger.web",
+            "org.telegram.plus",
+            "org.thunderdog.challegram",
+            "tw.nekomimi.nekogram",
+            "nekox.messenger",
+        )
+        for (pkg in packages) {
+            packageManager.getLaunchIntentForPackage(pkg)?.let {
+                return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+        }
+        return null
     }
 
     companion object {

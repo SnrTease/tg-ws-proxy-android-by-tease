@@ -213,13 +213,7 @@ class WsPool(private val rt: ProxyRuntime) {
             var expired = 0
             for (e in entries) {
                 val dead = now - e.created >= MAX_AGE_MS || synchronized(e) { !e.taken && !e.ws.probeAlive() }
-                if (!dead) {
-                    if (!e.taken && now - e.lastPinged >= PING_INTERVAL_MS) {
-                        e.lastPinged = now
-                        rt.execute { if (!e.taken) e.ws.ping() }
-                    }
-                    continue
-                }
+                if (!dead) continue
                 val removed = synchronized(lock) { !e.taken && idle[key]?.remove(e) == true }
                 if (removed) {
                     expired++
@@ -249,9 +243,8 @@ class WsPool(private val rt: ProxyRuntime) {
     }
 
     companion object {
-        const val MAX_AGE_MS = 45_000L
+        const val MAX_AGE_MS = 35_000L
         const val CHECK_INTERVAL_MS = 5_000L
-        const val PING_INTERVAL_MS = 20_000L
     }
 }
 
@@ -534,13 +527,7 @@ class CfProxyPool(private val rt: ProxyRuntime) {
         for ((dc, entries) in snapshot) {
             for (e in entries) {
                 val dead = now - e.created >= MAX_AGE_MS || synchronized(e) { !e.taken && !e.ws.probeAlive() }
-                if (!dead) {
-                    if (!e.taken && now - e.lastPinged >= PING_INTERVAL_MS) {
-                        e.lastPinged = now
-                        rt.execute { if (!e.taken) e.ws.ping() }
-                    }
-                    continue
-                }
+                if (!dead) continue
                 val removed = synchronized(lock) { !e.taken && idle[dc]?.remove(e) == true }
                 if (removed) rt.execute { e.ws.close() }
             }
@@ -562,9 +549,8 @@ class CfProxyPool(private val rt: ProxyRuntime) {
     }
 
     companion object {
-        const val MAX_AGE_MS = 45_000L
+        const val MAX_AGE_MS = 35_000L
         const val CHECK_INTERVAL_MS = 5_000L
-        const val PING_INTERVAL_MS = 20_000L
         const val PER_DC_LIMIT = 2
     }
 }

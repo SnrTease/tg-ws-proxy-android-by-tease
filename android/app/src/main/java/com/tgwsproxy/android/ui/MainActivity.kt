@@ -129,7 +129,10 @@ fun copyToClipboard(ctx: Context, text: String, toast: Int = R.string.toast_copi
 
 fun openInTelegram(ctx: Context, link: String) {
     try {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        ctx.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         copyToClipboard(ctx, link, R.string.toast_no_telegram)
     }
