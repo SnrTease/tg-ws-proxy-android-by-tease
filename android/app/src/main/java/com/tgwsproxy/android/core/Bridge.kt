@@ -113,13 +113,13 @@ class Relay(
         } else {
             ProxyLog.i("[${c.label}] DC$dc$mediaTag -> trying CF proxy")
             val started = rt.now()
-            val domains = rt.balancer.domainsForDc(dc)
+            val domains = if (isMedia) rt.balancer.domainsForMedia(dc) else rt.balancer.domainsForDc(dc)
             val candidates = if (config.disableSecure || rt.preferInsecure) {
                 domains.map { CfCandidate(it, secure = false) }
             } else {
                 domains.flatMap { listOf(CfCandidate(it, secure = true), CfCandidate(it, secure = false)) }
             }
-            val won = ConnectRace<RawWebSocket>(rt.executor, maxParallel = 8, staggerMs = 150, discard = { it.close() }).run(
+            val won = ConnectRace<RawWebSocket>(rt.executor, maxParallel = 4, staggerMs = 150, discard = { it.close() }).run(
                 candidates,
                 onFail = { cand, e ->
                     if (cand.secure) rt.preferInsecure = true
@@ -142,7 +142,7 @@ class Relay(
             val rtt = (rt.now() - started).coerceAtLeast(1L)
             rt.balancer.markOk(chosen.baseDomain, rtt)
             ProxyLog.i("[${c.label}] DC$dc$mediaTag CF proxy connected via ${chosen.baseDomain} (port ${if (chosen.secure) 443 else 80}) in $rtt ms")
-            if (rt.balancer.updateDomainForDc(dc, chosen.baseDomain)) {
+            if (!isMedia && rt.balancer.updateDomainForDc(dc, chosen.baseDomain)) {
                 ProxyLog.i("[${c.label}] Switched active CF domain")
             }
         }

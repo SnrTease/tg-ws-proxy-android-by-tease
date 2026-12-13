@@ -85,7 +85,7 @@ data class AppSettings(
             strategy = strat.id,
             cfproxy = true,
             noSecure = true,
-            dcIp = listOf("2:149.154.167.220", "4:149.154.167.220"),
+            dcIp = listOf("4:149.154.167.220"),
             poolSize = 4,
         )
         ProxyStrategy.CUSTOM -> copy(

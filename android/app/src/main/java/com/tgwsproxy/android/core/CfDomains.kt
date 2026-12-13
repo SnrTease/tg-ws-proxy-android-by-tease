@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Port of proxy/balancer.py: assigns a CF proxy base domain per DC. */
 class Balancer {
@@ -11,6 +12,7 @@ class Balancer {
     var domains: List<String> = emptyList()
         private set
     private val dcToDomain = ConcurrentHashMap<Int, String>()
+    private val mediaCursor = AtomicInteger()
 
     @Synchronized
     fun updateDomainsList(list: List<String>) {
@@ -57,6 +59,19 @@ class Balancer {
         // Stable partition: healthy domains first, recently failed ones at the end.
         val (bad, good) = ordered.partition(::recentlyFailed)
         return good + bad
+    }
+
+    /**
+     * Rotates healthy domains across concurrent media/sticker connections so they do not
+     * pile onto a single Cloudflare domain and hit per-domain concurrent WS limits.
+     */
+    fun domainsForMedia(dc: Int): List<String> {
+        val base = domainsForDc(dc)
+        val (bad, good) = base.partition(::recentlyFailed)
+        if (good.size <= 1) return good + bad
+        val shift = Math.floorMod(mediaCursor.getAndIncrement(), good.size)
+        val rotated = good.drop(shift) + good.take(shift)
+        return rotated + bad
     }
 
     companion object {

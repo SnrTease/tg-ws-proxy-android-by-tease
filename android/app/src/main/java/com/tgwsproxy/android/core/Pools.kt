@@ -417,13 +417,28 @@ class CfProxyPool(private val rt: ProxyRuntime) {
         rt.scheduler.scheduleWithFixedDelay({ safe { maintain() } }, CHECK_INTERVAL_MS, CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS)
     }
 
+    private fun targetLimit(dc: Int): Int = when (dc) {
+        2, 4 -> 3
+        1, 5 -> 2
+        else -> 1
+    }
+
     fun warmup() {
         if (!config.fallbackCfproxy || config.forceTestDc) return
-        // Warm primary DCs (2 and 4) unless already handled directly by WsPool.
-        val dcs = listOf(2, 4).filter { it !in config.dcRedirects || config.poolSize <= 0 }
+        // Warm primary chat and sticker/media DCs (1, 2, 4, 5) unless handled directly by WsPool.
+        val dcs = listOf(2, 4, 1, 5).filter { it !in config.dcRedirects || config.poolSize <= 0 }
         if (dcs.isEmpty()) return
         synchronized(lock) { trackedDcs.addAll(dcs) }
-        for (dc in dcs) scheduleRefill(dc)
+        for ((idx, dc) in dcs.withIndex()) {
+            if (idx == 0) scheduleRefill(dc) else rt.execute {
+                try {
+                    Thread.sleep(100L * idx)
+                } catch (_: InterruptedException) {
+                    return@execute
+                }
+                scheduleRefill(dc)
+            }
+        }
         ProxyLog.i("CF proxy pool warmup started for ${dcs.joinToString(", ") { "DC$it" }}")
     }
 
@@ -454,16 +469,23 @@ class CfProxyPool(private val rt: ProxyRuntime) {
         val needed: Int
         synchronized(lock) {
             if (dc in refilling || rt.now() < (refillAfter[dc] ?: 0L)) return
-            needed = PER_DC_LIMIT - (idle[dc]?.size ?: 0)
+            needed = targetLimit(dc) - (idle[dc]?.size ?: 0)
             if (needed <= 0) return
             refilling.add(dc)
         }
         rt.execute {
             var connected = 0
             try {
-                repeat(needed) {
+                repeat(needed) { idx ->
                     if (rt.stopped) return@repeat
-                    val res = connectOne(dc) ?: return@repeat
+                    if (idx > 0) {
+                        try {
+                            Thread.sleep(60L * idx)
+                        } catch (_: InterruptedException) {
+                            return@repeat
+                        }
+                    }
+                    val res = connectOne(dc, spread = idx > 0) ?: return@repeat
                     val adopted = synchronized(lock) {
                         if (rt.stopped) false else {
                             idle.getOrPut(dc) { ArrayDeque() }.addLast(PooledWs(res.first, rt.now(), res.second))
@@ -489,15 +511,15 @@ class CfProxyPool(private val rt: ProxyRuntime) {
         }
     }
 
-    private fun connectOne(dc: Int): Pair<RawWebSocket, String>? {
+    private fun connectOne(dc: Int, spread: Boolean = false): Pair<RawWebSocket, String>? {
         val started = rt.now()
-        val domains = rt.balancer.domainsForDc(dc)
+        val domains = if (spread) rt.balancer.domainsForMedia(dc) else rt.balancer.domainsForDc(dc)
         val candidates = if (config.disableSecure || rt.preferInsecure) {
             domains.map { CfCandidate(it, secure = false) }
         } else {
             domains.flatMap { listOf(CfCandidate(it, secure = true), CfCandidate(it, secure = false)) }
         }
-        val won = ConnectRace<RawWebSocket>(rt.executor, maxParallel = 5, staggerMs = 150, discard = { it.close() }).run(
+        val won = ConnectRace<RawWebSocket>(rt.executor, maxParallel = 4, staggerMs = 150, discard = { it.close() }).run(
             candidates,
             onFail = { cand, _ ->
                 if (cand.secure) rt.preferInsecure = true
@@ -516,7 +538,7 @@ class CfProxyPool(private val rt: ProxyRuntime) {
         } ?: return null
         val (ws, chosen) = won
         rt.balancer.markOk(chosen.baseDomain, (rt.now() - started).coerceAtLeast(1L))
-        rt.balancer.updateDomainForDc(dc, chosen.baseDomain)
+        if (!spread) rt.balancer.updateDomainForDc(dc, chosen.baseDomain)
         return ws to chosen.baseDomain
     }
 
