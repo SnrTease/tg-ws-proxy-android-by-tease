@@ -14,9 +14,18 @@ android {
         applicationId = "com.tgwsproxy.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        // Mirrors the desktop proxy core version this port is based on.
-        versionName = "1.11.4-android.1"
+        versionCode = 3
+        versionName = "1.0.2"
+    }
+
+    applicationVariants.all {
+        val variant = this
+        outputs
+            .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
+            .forEach { output ->
+                val suffix = if (variant.buildType.name == "release") "" else "-${variant.buildType.name}"
+                output.outputFileName = "tg-ws-proxy-android-by-tease-v${variant.versionName}$suffix.apk"
+            }
     }
 
     buildTypes {
