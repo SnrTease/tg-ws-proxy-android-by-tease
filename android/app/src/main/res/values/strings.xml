@@ -137,4 +137,29 @@
     <string name="btn_close">Close</string>
 
     <string name="about">Android port of tg-ws-proxy %1$s (MIT License)</string>
+
+    <string name="calls_vpn_title">Telegram Calls (VPN)</string>
+    <string name="calls_vpn_desc">Optional split-tunnel VPN (MASQUE H3 / AmneziaWG) ONLY for Telegram so UDP voice/video calls work in Russia.</string>
+    <string name="calls_vpn_note">Android allows only one active VPN at a time. Other apps are not routed through this tunnel.</string>
+    <string name="calls_vpn_starting">Connecting…</string>
+    <string name="calls_vpn_stopped">Off</string>
+    <string name="calls_vpn_connected">Connected · %1$s · ↑%2$s ↓%3$s</string>
+    <string name="calls_vpn_handshaking">Handshake with %1$s…</string>
+    <string name="calls_vpn_btn_enable">Enable Calls VPN</string>
+    <string name="calls_vpn_btn_disable">Disable Calls VPN</string>
+    <string name="calls_vpn_channel">Telegram Calls VPN</string>
+    <string name="calls_vpn_notif_connected">Active · ↑%1$s ↓%2$s</string>
+    <string name="calls_vpn_notif_connecting">Connecting to %1$s…</string>
+    <string name="calls_vpn_mode_auto">Auto (Cloudflare MASQUE / HTTP3)</string>
+    <string name="calls_vpn_mode_custom">Custom config (.conf)</string>
+    <string name="calls_vpn_conf_label">WireGuard / AmneziaWG config (.conf)</string>
+    <string name="calls_vpn_conf_tip">Paste a standard [Interface] / [Peer] config (supports AmneziaWG Jc/Jmin/Jmax/S1/S2/H1–H4).</string>
+    <string name="calls_vpn_reset_warp">Reset WARP profile</string>
+    <string name="calls_vpn_warp_reset_done">WARP profile cleared — a new key will be registered on next start.</string>
+    <string name="calls_vpn_err_permission">VPN permission was denied or cancelled.</string>
+    <string name="calls_vpn_err_no_tg">No supported Telegram app found on this device.</string>
+    <string name="calls_vpn_err_bad_conf">Invalid config: %1$s</string>
+    <string name="calls_vpn_err_empty_conf">Paste a WireGuard/AmneziaWG config first.</string>
+    <string name="calls_vpn_err_warp">Could not register WARP profile: %1$s</string>
+    <string name="calls_vpn_err_other">Calls VPN error: %1$s</string>
 </resources>

@@ -44,6 +44,8 @@ data class AppSettings(
     val logMaxMb: Int = 5,
     val autostart: Boolean = false,
     val wakeLock: Boolean = false,
+    val callsVpnMode: String = CALLS_VPN_MODE_AUTO_WARP,
+    val callsVpnCustomConf: String = "",
 ) {
     fun toProxyConfig(): ProxyConfig = ProxyConfig(
         port = port,
@@ -95,6 +97,9 @@ data class AppSettings(
 
     companion object {
         fun newSecret(): String = Obfuscation.randomBytes(16).toHex()
+
+        const val CALLS_VPN_MODE_AUTO_WARP = "auto_warp"
+        const val CALLS_VPN_MODE_CUSTOM_CONF = "custom_conf"
     }
 }
 
@@ -146,6 +151,8 @@ class SettingsRepository private constructor(context: Context) {
             logMaxMb = prefs.getInt(K_LOG_MB, d.logMaxMb),
             autostart = prefs.getBoolean(K_AUTOSTART, d.autostart),
             wakeLock = prefs.getBoolean(K_WAKELOCK, d.wakeLock),
+            callsVpnMode = prefs.getString(K_CALLS_VPN_MODE, d.callsVpnMode) ?: d.callsVpnMode,
+            callsVpnCustomConf = prefs.getString(K_CALLS_VPN_CONF, d.callsVpnCustomConf) ?: d.callsVpnCustomConf,
         )
         // Persist the generated secret on first launch so the tg:// link stays stable.
         if (secret == null) save(s)
@@ -177,6 +184,8 @@ class SettingsRepository private constructor(context: Context) {
             .putInt(K_LOG_MB, s.logMaxMb)
             .putBoolean(K_AUTOSTART, s.autostart)
             .putBoolean(K_WAKELOCK, s.wakeLock)
+            .putString(K_CALLS_VPN_MODE, s.callsVpnMode)
+            .putString(K_CALLS_VPN_CONF, s.callsVpnCustomConf)
             .apply()
     }
 
@@ -199,6 +208,8 @@ class SettingsRepository private constructor(context: Context) {
         private const val K_LOG_MB = "log_max_mb"
         private const val K_AUTOSTART = "autostart"
         private const val K_WAKELOCK = "wake_lock"
+        private const val K_CALLS_VPN_MODE = "calls_vpn_mode"
+        private const val K_CALLS_VPN_CONF = "calls_vpn_custom_conf"
 
         fun splitLines(s: String): List<String> = s.lines().map { it.trim() }.filter { it.isNotEmpty() }
 

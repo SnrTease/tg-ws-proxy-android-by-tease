@@ -1,11 +1,13 @@
 package com.tgwsproxy.android.ui
 
+import android.app.Activity
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -69,8 +71,10 @@ import com.tgwsproxy.android.core.humanBytes
 import com.tgwsproxy.android.data.AppSettings
 import com.tgwsproxy.android.data.ProxyStrategy
 import com.tgwsproxy.android.data.SettingsRepository
+import com.tgwsproxy.android.service.CallsVpnService
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
+import com.tgwsproxy.android.vpn.CallsVpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -83,11 +87,19 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val settings by repo.settings.collectAsStateWithLifecycle()
     val status by ProxyState.status.collectAsStateWithLifecycle()
     val stats by ProxyState.stats.collectAsStateWithLifecycle()
+    val vpnStatus by CallsVpnState.status.collectAsStateWithLifecycle()
 
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumeTick++ }
+    val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            CallsVpnService.start(ctx)
+        } else {
+            CallsVpnState.setStatus(CallsVpnState.Status.Failed(CallsVpnState.FailReason.PERMISSION_DENIED))
+        }
+    }
     val needsNotifPermission = remember(resumeTick) {
         Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -108,6 +120,20 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StatusCard(status)
+
+        CallsVpnCard(
+            status = vpnStatus,
+            onStart = {
+                if (needsNotifPermission) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                val prepare = VpnService.prepare(ctx)
+                if (prepare != null) {
+                    vpnLauncher.launch(prepare)
+                } else {
+                    CallsVpnService.start(ctx)
+                }
+            },
+            onStop = { CallsVpnService.stop(ctx) },
+        )
 
         StrategyCard(
             currentStrategy = settings.strategy,
@@ -229,6 +255,90 @@ private fun StatusCard(status: ProxyState.Status) {
             }
         }
     }
+}
+
+@Composable
+private fun CallsVpnCard(
+    status: CallsVpnState.Status,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val active = status is CallsVpnState.Status.Starting || status is CallsVpnState.Status.Running
+    val (color, detail) = when (status) {
+        is CallsVpnState.Status.Running -> {
+            if (status.handshakeOk) {
+                Color(0xFF2E9E5B) to stringResource(
+                    R.string.calls_vpn_connected,
+                    status.endpoint,
+                    humanBytes(status.txBytes),
+                    humanBytes(status.rxBytes),
+                )
+            } else {
+                Color(0xFFE0A100) to stringResource(R.string.calls_vpn_handshaking, status.endpoint)
+            }
+        }
+        CallsVpnState.Status.Starting -> Color(0xFFE0A100) to stringResource(R.string.calls_vpn_starting)
+        is CallsVpnState.Status.Failed -> MaterialTheme.colorScheme.error to callsVpnFailMessage(status)
+        CallsVpnState.Status.Stopped -> MaterialTheme.colorScheme.outline to stringResource(R.string.calls_vpn_stopped)
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(color),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.calls_vpn_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status is CallsVpnState.Status.Failed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.calls_vpn_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (active) {
+                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.calls_vpn_btn_disable))
+                }
+            } else {
+                FilledTonalButton(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.calls_vpn_btn_enable))
+                }
+            }
+            Text(
+                stringResource(R.string.calls_vpn_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun callsVpnFailMessage(f: CallsVpnState.Status.Failed): String = when (f.reason) {
+    CallsVpnState.FailReason.PERMISSION_DENIED -> stringResource(R.string.calls_vpn_err_permission)
+    CallsVpnState.FailReason.NO_TELEGRAM_APP -> stringResource(R.string.calls_vpn_err_no_tg)
+    CallsVpnState.FailReason.BAD_CONFIG -> stringResource(R.string.calls_vpn_err_bad_conf, f.detail)
+    CallsVpnState.FailReason.WARP_REGISTER_FAILED -> stringResource(R.string.calls_vpn_err_warp, f.detail)
+    CallsVpnState.FailReason.HANDSHAKE_FAILED -> stringResource(R.string.calls_vpn_err_other, f.detail)
+    CallsVpnState.FailReason.OTHER -> stringResource(R.string.calls_vpn_err_other, f.detail)
 }
 
 @Composable

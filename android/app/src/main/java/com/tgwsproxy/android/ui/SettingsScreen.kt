@@ -61,6 +61,7 @@ import com.tgwsproxy.android.data.SettingsRepository
 import com.tgwsproxy.android.data.validate
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
+import com.tgwsproxy.android.vpn.WarpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,6 +86,8 @@ private class FormState(s: AppSettings) {
     var logMaxMb by mutableStateOf(s.logMaxMb.toString())
     var autostart by mutableStateOf(s.autostart)
     var wakeLock by mutableStateOf(s.wakeLock)
+    var callsVpnMode by mutableStateOf(s.callsVpnMode)
+    var callsVpnCustomConf by mutableStateOf(s.callsVpnCustomConf)
 
     fun applyStrategy(strat: ProxyStrategy) {
         val s = toSettings().withStrategy(strat)
@@ -114,6 +117,8 @@ private class FormState(s: AppSettings) {
         logMaxMb = logMaxMb.trim().toIntOrNull() ?: -1,
         autostart = autostart,
         wakeLock = wakeLock,
+        callsVpnMode = callsVpnMode,
+        callsVpnCustomConf = callsVpnCustomConf,
     )
 }
 
@@ -264,6 +269,63 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             SwitchRow(stringResource(R.string.label_autostart), form.autostart) { form.autostart = it }
             SwitchRow(stringResource(R.string.label_wakelock), form.wakeLock, stringResource(R.string.tip_wakelock)) {
                 form.wakeLock = it
+            }
+
+            Section(stringResource(R.string.calls_vpn_title))
+            Tip(stringResource(R.string.calls_vpn_desc))
+            val isCustom = form.callsVpnMode == AppSettings.CALLS_VPN_MODE_CUSTOM_CONF
+            OutlinedButton(
+                onClick = { form.callsVpnMode = AppSettings.CALLS_VPN_MODE_AUTO_WARP },
+                modifier = Modifier.fillMaxWidth(),
+                border = if (!isCustom) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (!isCustom) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                ),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (!isCustom) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(stringResource(R.string.calls_vpn_mode_auto), fontWeight = if (!isCustom) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            OutlinedButton(
+                onClick = { form.callsVpnMode = AppSettings.CALLS_VPN_MODE_CUSTOM_CONF },
+                modifier = Modifier.fillMaxWidth(),
+                border = if (isCustom) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isCustom) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                ),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (isCustom) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(stringResource(R.string.calls_vpn_mode_custom), fontWeight = if (isCustom) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            if (isCustom) {
+                OutlinedTextField(
+                    value = form.callsVpnCustomConf,
+                    onValueChange = { form.callsVpnCustomConf = it },
+                    label = { Text(stringResource(R.string.calls_vpn_conf_label)) },
+                    minLines = 5,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Tip(stringResource(R.string.calls_vpn_conf_tip))
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        WarpClient.clearCached(ctx)
+                        Toast.makeText(ctx, ctx.getString(R.string.calls_vpn_warp_reset_done), Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.calls_vpn_reset_warp))
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

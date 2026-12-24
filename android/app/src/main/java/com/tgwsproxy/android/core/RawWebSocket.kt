@@ -178,6 +178,9 @@ object NetPlatform {
         return resolveSystemWithTimeout(host)
     }
 
+    /** Public wrapper over the DoH-enabled DNS cache for other components (e.g. WARP/VPN). */
+    fun resolveHost(host: String, port: Int = 443): List<InetAddress> = resolveTargets(host, port)
+
     private fun resolveTargets(host: String, port: Int): List<InetAddress> {
         if (ConfigParsing.isIpv4Literal(host) || ':' in host || host.equals("localhost", ignoreCase = true)) {
             return try {

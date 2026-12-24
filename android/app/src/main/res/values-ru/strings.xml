@@ -135,4 +135,29 @@
     <string name="btn_close">Закрыть</string>
 
     <string name="about">Android-порт tg-ws-proxy %1$s (лицензия MIT)</string>
+
+    <string name="calls_vpn_title">Звонки Telegram (VPN)</string>
+    <string name="calls_vpn_desc">Опциональный VPN (MASQUE H3 / AmneziaWG) ТОЛЬКО для Telegram, чтобы работали UDP-звонки в РФ.</string>
+    <string name="calls_vpn_note">В Android одновременно работает только один VPN. Остальные приложения идут мимо этого туннеля.</string>
+    <string name="calls_vpn_starting">Подключение…</string>
+    <string name="calls_vpn_stopped">Выключен</string>
+    <string name="calls_vpn_connected">Подключено · %1$s · ↑%2$s ↓%3$s</string>
+    <string name="calls_vpn_handshaking">Рукопожатие с %1$s…</string>
+    <string name="calls_vpn_btn_enable">Включить VPN для звонков</string>
+    <string name="calls_vpn_btn_disable">Выключить VPN для звонков</string>
+    <string name="calls_vpn_channel">VPN для звонков Telegram</string>
+    <string name="calls_vpn_notif_connected">Активен · ↑%1$s ↓%2$s</string>
+    <string name="calls_vpn_notif_connecting">Подключение к %1$s…</string>
+    <string name="calls_vpn_mode_auto">Авто (Cloudflare MASQUE / HTTP3)</string>
+    <string name="calls_vpn_mode_custom">Свой конфиг (.conf)</string>
+    <string name="calls_vpn_conf_label">Конфиг WireGuard / AmneziaWG (.conf)</string>
+    <string name="calls_vpn_conf_tip">Вставьте конфиг формата [Interface] / [Peer] (поддерживаются параметры AmneziaWG Jc/Jmin/Jmax/S1/S2/H1–H4).</string>
+    <string name="calls_vpn_reset_warp">Сбросить профиль WARP</string>
+    <string name="calls_vpn_warp_reset_done">Профиль WARP сброшен — при следующем запуске создастся новый ключ.</string>
+    <string name="calls_vpn_err_permission">Не выдано разрешение VPN.</string>
+    <string name="calls_vpn_err_no_tg">На телефоне не найден поддерживаемый клиент Telegram.</string>
+    <string name="calls_vpn_err_bad_conf">Ошибка в конфиге: %1$s</string>
+    <string name="calls_vpn_err_empty_conf">Сначала вставьте конфиг WireGuard/AmneziaWG.</string>
+    <string name="calls_vpn_err_warp">Не удалось зарегистрировать профиль WARP: %1$s</string>
+    <string name="calls_vpn_err_other">Ошибка VPN для звонков: %1$s</string>
 </resources>

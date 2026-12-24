@@ -53,6 +53,19 @@
         </service>
 
         <service
+            android:name=".service.CallsVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Optional split-tunnel VPN for Telegram UDP voice and video calls" />
+        </service>
+
+        <service
             android:name=".service.ProxyTileService"
             android:exported="true"
             android:icon="@drawable/ic_notification"
