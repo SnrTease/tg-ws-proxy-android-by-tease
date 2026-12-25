@@ -82,8 +82,8 @@ object NetPlatform {
         } catch (_: Exception) {
         }
         try {
-            s.receiveBufferSize = bufferSize
-            s.sendBufferSize = bufferSize
+            s.receiveBufferSize = maxOf(bufferSize, 512 * 1024)
+            s.sendBufferSize = maxOf(bufferSize, 512 * 1024)
         } catch (_: Exception) {
         }
     }
@@ -457,6 +457,13 @@ class RawWebSocket private constructor(
         return null
     }
 
+    /** True when additional bytes are already buffered inside this WebSocket stream. */
+    fun hasBufferedData(): Boolean = try {
+        !closed && bin.available() > 0
+    } catch (_: IOException) {
+        false
+    }
+
     /**
      * Non-destructive liveness probe for idle pooled sockets (replacement for
      * asyncio's at_eof()/is_closing() checks): a 1 ms read that either times
@@ -565,7 +572,7 @@ class RawWebSocket private constructor(
                 out.write(req.toByteArray(Charsets.US_ASCII))
                 out.flush()
 
-                val bin = BufferedInputStream(sock.getInputStream(), 64 * 1024)
+                val bin = BufferedInputStream(sock.getInputStream(), 256 * 1024)
                 val lines = ArrayList<String>()
                 while (true) {
                     val line = readLine(bin) ?: break
@@ -611,7 +618,28 @@ class RawWebSocket private constructor(
         }
 
         private fun xorMask(data: ByteArray, mask: ByteArray) {
-            for (i in data.indices) data[i] = (data[i].toInt() xor mask[i and 3].toInt()).toByte()
+            xorMaskRange(data, 0, data.size, mask)
+        }
+
+        private fun xorMaskRange(buf: ByteArray, base: Int, len: Int, mask: ByteArray) {
+            val m0 = mask[0].toInt() and 0xFF
+            val m1 = mask[1].toInt() and 0xFF
+            val m2 = mask[2].toInt() and 0xFF
+            val m3 = mask[3].toInt() and 0xFF
+            var i = 0
+            val bulkEnd = len - (len and 3)
+            while (i < bulkEnd) {
+                val p = base + i
+                buf[p] = (buf[p].toInt() xor m0).toByte()
+                buf[p + 1] = (buf[p + 1].toInt() xor m1).toByte()
+                buf[p + 2] = (buf[p + 2].toInt() xor m2).toByte()
+                buf[p + 3] = (buf[p + 3].toInt() xor m3).toByte()
+                i += 4
+            }
+            while (i < len) {
+                buf[base + i] = (buf[base + i].toInt() xor (mask[i and 3].toInt() and 0xFF)).toByte()
+                i++
+            }
         }
 
         /** Client frames are always masked (RFC 6455). */
@@ -647,8 +675,8 @@ class RawWebSocket private constructor(
             frame[headerLen + 2] = m2
             frame[headerLen + 3] = m3
             val base = headerLen + 4
-            val mk = byteArrayOf(m0, m1, m2, m3)
-            for (i in 0 until len) frame[base + i] = (data[i].toInt() xor mk[i and 3].toInt()).toByte()
+            System.arraycopy(data, 0, frame, base, len)
+            xorMaskRange(frame, base, len, byteArrayOf(m0, m1, m2, m3))
             return frame
         }
 

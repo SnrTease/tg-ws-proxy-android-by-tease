@@ -170,7 +170,7 @@ class CallsVpnService : VpnService() {
                     activeEndpoint = "$resolvedIp:${cfg.endpointPort}"
                     activeConfig = cfg
 
-                    val pfd = establishTunnel(cfg.addresses, cfg.dnsServers, cfg.mtu) ?: return@execute
+                    val pfd = establishTunnel(cfg.addresses, cfg.dnsServers, cfg.mtu, settings.callsVpnTelegramWeb) ?: return@execute
                     tunPfd = pfd
                     val fd = pfd.detachFd()
                     tunPfd = null
@@ -200,7 +200,7 @@ class CallsVpnService : VpnService() {
                         add(WgConfigParser.parseCidr(if ('/' in v4) v4 else "$v4/32"))
                         if (v6 != null) add(WgConfigParser.parseCidr(if ('/' in v6) v6 else "$v6/128"))
                     }
-                    val pfd = establishTunnel(addrs, listOf("1.1.1.1", "8.8.8.8"), 1280) ?: return@execute
+                    val pfd = establishTunnel(addrs, listOf("1.1.1.1", "8.8.8.8"), 1280, settings.callsVpnTelegramWeb) ?: return@execute
                     tunPfd = pfd
                     val fd = pfd.detachFd()
                     tunPfd = null
@@ -236,35 +236,57 @@ class CallsVpnService : VpnService() {
         addresses: List<com.tgwsproxy.android.vpn.WgCidr>,
         dnsServers: List<String>,
         mtu: Int,
+        includeTelegramWeb: Boolean,
     ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession("TG Calls VPN")
             .setMtu(mtu)
             .setBlocking(false)
 
-        var allowedAny = false
-        for (pkg in TELEGRAM_PACKAGES) {
-            try {
-                packageManager.getPackageInfo(pkg, 0)
-                builder.addAllowedApplication(pkg)
-                allowedAny = true
-            } catch (_: PackageManager.NameNotFoundException) {
-            }
-        }
-        if (!allowedAny) {
-            fail(CallsVpnState.FailReason.NO_TELEGRAM_APP, "Telegram app not installed")
-            return null
-        }
-
         var hasV6 = false
         for (a in addresses) {
             builder.addAddress(a.address, a.prefixLength)
             if (':' in a.address) hasV6 = true
         }
-        builder.addRoute("0.0.0.0", 0)
-        if (hasV6) {
-            builder.addRoute("::", 0)
+
+        if (includeTelegramWeb) {
+            // Route Telegram IP ranges (t.me, telegram.me, telegram.org, web.telegram.org,
+            // telegra.ph, telesco.pe, DC1-DC5) for ALL apps/browsers while excluding our own
+            // proxy/MASQUE process to prevent routing loops. Other websites stay direct.
+            try {
+                builder.addDisallowedApplication(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {
+            }
+            for ((cidr, prefix) in TELEGRAM_IPV4_ROUTES) {
+                builder.addRoute(cidr, prefix)
+            }
+            if (hasV6) {
+                for ((cidr, prefix) in TELEGRAM_IPV6_ROUTES) {
+                    builder.addRoute(cidr, prefix)
+                }
+            }
+            ProxyLog.i("Calls VPN routing mode: Telegram web & IP ranges across all browsers/apps")
+        } else {
+            var allowedAny = false
+            for (pkg in TELEGRAM_PACKAGES) {
+                try {
+                    packageManager.getPackageInfo(pkg, 0)
+                    builder.addAllowedApplication(pkg)
+                    allowedAny = true
+                } catch (_: PackageManager.NameNotFoundException) {
+                }
+            }
+            if (!allowedAny) {
+                fail(CallsVpnState.FailReason.NO_TELEGRAM_APP, "Telegram app not installed")
+                return null
+            }
+            builder.addRoute("0.0.0.0", 0)
+            if (hasV6) {
+                builder.addRoute("::", 0)
+            }
+            ProxyLog.i("Calls VPN routing mode: Telegram app only (full tunnel incl. P2P calls)")
         }
+
         for (dns in dnsServers) {
             try {
                 builder.addDnsServer(dns)
@@ -410,6 +432,27 @@ class CallsVpnService : VpnService() {
             "nekox.messenger",
         )
 
+        // Covers t.me, telegram.me, telegram.org, web.telegram.org, telegra.ph, telesco.pe, DC1-DC5.
+        val TELEGRAM_IPV4_ROUTES = listOf(
+            "149.154.160.0" to 20,
+            "91.108.4.0" to 22,
+            "91.108.8.0" to 22,
+            "91.108.12.0" to 22,
+            "91.108.16.0" to 22,
+            "91.108.20.0" to 22,
+            "91.108.56.0" to 22,
+            "91.105.192.0" to 23,
+            "95.161.64.0" to 20,
+            "185.76.151.0" to 24,
+            "194.221.250.0" to 24,
+        )
+
+        val TELEGRAM_IPV6_ROUTES = listOf(
+            "2001:67c:4e8::" to 48,
+            "2001:b28:f23d::" to 48,
+            "2001:b28:f23f::" to 48,
+        )
+
         private val worker = Executors.newSingleThreadExecutor { r ->
             Thread(r, "calls-vpn-control").apply { isDaemon = true }
         }
@@ -418,6 +461,10 @@ class CallsVpnService : VpnService() {
             ContextCompat.startForegroundService(
                 context, Intent(context, CallsVpnService::class.java).setAction(ACTION_START),
             )
+        }
+
+        fun restartIfRunning(context: Context) {
+            if (CallsVpnState.isActive) start(context)
         }
 
         fun stop(context: Context) {

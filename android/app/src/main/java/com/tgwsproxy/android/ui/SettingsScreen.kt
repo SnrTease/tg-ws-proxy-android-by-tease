@@ -59,6 +59,7 @@ import com.tgwsproxy.android.data.ProxyStrategy
 import com.tgwsproxy.android.data.SettingsError
 import com.tgwsproxy.android.data.SettingsRepository
 import com.tgwsproxy.android.data.validate
+import com.tgwsproxy.android.service.CallsVpnService
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
 import com.tgwsproxy.android.vpn.WarpClient
@@ -88,6 +89,7 @@ private class FormState(s: AppSettings) {
     var wakeLock by mutableStateOf(s.wakeLock)
     var callsVpnMode by mutableStateOf(s.callsVpnMode)
     var callsVpnCustomConf by mutableStateOf(s.callsVpnCustomConf)
+    var callsVpnTelegramWeb by mutableStateOf(s.callsVpnTelegramWeb)
 
     fun applyStrategy(strat: ProxyStrategy) {
         val s = toSettings().withStrategy(strat)
@@ -119,6 +121,7 @@ private class FormState(s: AppSettings) {
         wakeLock = wakeLock,
         callsVpnMode = callsVpnMode,
         callsVpnCustomConf = callsVpnCustomConf,
+        callsVpnTelegramWeb = callsVpnTelegramWeb,
     )
 }
 
@@ -273,6 +276,18 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
             Section(stringResource(R.string.calls_vpn_title))
             Tip(stringResource(R.string.calls_vpn_desc))
+            SwitchRow(
+                stringResource(R.string.calls_vpn_tg_web_label),
+                form.callsVpnTelegramWeb,
+                stringResource(R.string.calls_vpn_tg_web_tip),
+            ) { form.callsVpnTelegramWeb = it }
+            OutlinedButton(
+                onClick = { openAppLinksSettings(ctx) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.btn_open_links_settings))
+            }
+            Tip(stringResource(R.string.tip_open_links))
             val isCustom = form.callsVpnMode == AppSettings.CALLS_VPN_MODE_CUSTOM_CONF
             OutlinedButton(
                 onClick = { form.callsVpnMode = AppSettings.CALLS_VPN_MODE_AUTO_WARP },
@@ -348,6 +363,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 repo.update(s)
                 val running = ProxyState.isActive
                 if (running) ProxyService.restartIfRunning(ctx)
+                if (com.tgwsproxy.android.vpn.CallsVpnState.isActive) CallsVpnService.restartIfRunning(ctx)
                 Toast.makeText(
                     ctx,
                     ctx.getString(if (running) R.string.toast_saved_restarted else R.string.toast_saved),

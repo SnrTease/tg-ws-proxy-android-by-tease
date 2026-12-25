@@ -17,6 +17,11 @@
         <package android:name="org.thunderdog.challegram" />
         <package android:name="tw.nekomimi.nekogram" />
         <package android:name="nekox.messenger" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <application
@@ -40,6 +45,27 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.TelegramLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="t.me" />
+                <data android:host="www.t.me" />
+                <data android:host="telegram.me" />
+                <data android:host="www.telegram.me" />
+                <data android:host="telegram.dog" />
+                <data android:host="www.telegram.dog" />
             </intent-filter>
         </activity>
 

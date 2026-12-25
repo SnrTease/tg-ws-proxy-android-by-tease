@@ -46,6 +46,7 @@ data class AppSettings(
     val wakeLock: Boolean = false,
     val callsVpnMode: String = CALLS_VPN_MODE_AUTO_WARP,
     val callsVpnCustomConf: String = "",
+    val callsVpnTelegramWeb: Boolean = false,
 ) {
     fun toProxyConfig(): ProxyConfig = ProxyConfig(
         port = port,
@@ -153,6 +154,7 @@ class SettingsRepository private constructor(context: Context) {
             wakeLock = prefs.getBoolean(K_WAKELOCK, d.wakeLock),
             callsVpnMode = prefs.getString(K_CALLS_VPN_MODE, d.callsVpnMode) ?: d.callsVpnMode,
             callsVpnCustomConf = prefs.getString(K_CALLS_VPN_CONF, d.callsVpnCustomConf) ?: d.callsVpnCustomConf,
+            callsVpnTelegramWeb = prefs.getBoolean(K_CALLS_VPN_TG_WEB, d.callsVpnTelegramWeb),
         )
         // Persist the generated secret on first launch so the tg:// link stays stable.
         if (secret == null) save(s)
@@ -186,6 +188,7 @@ class SettingsRepository private constructor(context: Context) {
             .putBoolean(K_WAKELOCK, s.wakeLock)
             .putString(K_CALLS_VPN_MODE, s.callsVpnMode)
             .putString(K_CALLS_VPN_CONF, s.callsVpnCustomConf)
+            .putBoolean(K_CALLS_VPN_TG_WEB, s.callsVpnTelegramWeb)
             .apply()
     }
 
@@ -210,6 +213,7 @@ class SettingsRepository private constructor(context: Context) {
         private const val K_WAKELOCK = "wake_lock"
         private const val K_CALLS_VPN_MODE = "calls_vpn_mode"
         private const val K_CALLS_VPN_CONF = "calls_vpn_custom_conf"
+        private const val K_CALLS_VPN_TG_WEB = "calls_vpn_telegram_web"
 
         fun splitLines(s: String): List<String> = s.lines().map { it.trim() }.filter { it.isNotEmpty() }
 

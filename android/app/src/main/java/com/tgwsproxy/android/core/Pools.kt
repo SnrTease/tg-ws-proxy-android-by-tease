@@ -418,8 +418,8 @@ class CfProxyPool(private val rt: ProxyRuntime) {
     }
 
     private fun targetLimit(dc: Int): Int = when (dc) {
-        2, 4 -> 3
-        1, 5 -> 2
+        2, 4 -> 4
+        1, 5 -> 3
         else -> 1
     }
 

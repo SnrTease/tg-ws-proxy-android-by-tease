@@ -21,6 +21,13 @@ class AesCtr(key: ByteArray, iv: ByteArray) {
         return out
     }
 
+    /** Decrypts/encrypts bytes directly in [data] without allocating a new array. */
+    fun updateInPlace(data: ByteArray, offset: Int = 0, length: Int = data.size - offset) {
+        if (length == 0) return
+        val n = cipher.update(data, offset, length, data, offset)
+        check(n == length) { "AES-CTR returned $n of $length bytes" }
+    }
+
     companion object {
         private val EMPTY = ByteArray(0)
     }

@@ -32,6 +32,7 @@ class Balancer {
     /** Domains that recently failed (domain -> time of failure, ms) are tried last. */
     private val failedAt = ConcurrentHashMap<String, Long>()
     private val latencyMs = ConcurrentHashMap<String, Long>()
+    private val throughputKbps = ConcurrentHashMap<String, Long>()
 
     fun markFailed(domain: String) {
         failedAt[domain] = System.nanoTime() / 1_000_000
@@ -43,6 +44,15 @@ class Balancer {
             val prev = latencyMs[domain]
             latencyMs[domain] = if (prev == null) rttMs else (prev * 3 + rttMs) / 4
         }
+    }
+
+    /** Records observed download throughput (bytes/elapsedMs) for media domain ranking. */
+    fun recordThroughput(domain: String, bytes: Long, elapsedMs: Long) {
+        if (bytes < 64 * 1024L || elapsedMs < 200L) return
+        val kbps = (bytes * 1000L / elapsedMs) / 1024L
+        if (kbps <= 0L) return
+        val prev = throughputKbps[domain]
+        throughputKbps[domain] = if (prev == null) kbps else (prev * 2 + kbps) / 3
     }
 
     private fun recentlyFailed(domain: String): Boolean {
@@ -69,9 +79,15 @@ class Balancer {
         val base = domainsForDc(dc)
         val (bad, good) = base.partition(::recentlyFailed)
         if (good.size <= 1) return good + bad
-        val shift = Math.floorMod(mediaCursor.getAndIncrement(), good.size)
-        val rotated = good.drop(shift) + good.take(shift)
-        return rotated + bad
+        // Prefer domains with higher measured KB/s throughput; rotate among top candidates
+        // so parallel video chunks still spread across multiple healthy Cloudflare domains.
+        val ranked = good.sortedByDescending { throughputKbps[it] ?: Long.MIN_VALUE }
+        val topCount = minOf(ranked.size, if (throughputKbps.size >= 3) 4 else ranked.size)
+        val top = ranked.take(topCount)
+        val tail = ranked.drop(topCount)
+        val shift = Math.floorMod(mediaCursor.getAndIncrement(), top.size)
+        val rotated = top.drop(shift) + top.take(shift)
+        return rotated + tail + bad
     }
 
     companion object {

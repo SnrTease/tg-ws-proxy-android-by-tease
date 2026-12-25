@@ -162,4 +162,8 @@
     <string name="calls_vpn_err_empty_conf">Paste a WireGuard/AmneziaWG config first.</string>
     <string name="calls_vpn_err_warp">Could not register WARP profile: %1$s</string>
     <string name="calls_vpn_err_other">Calls VPN error: %1$s</string>
+    <string name="calls_vpn_tg_web_label">Open t.me / telegra.ph in browsers</string>
+    <string name="calls_vpn_tg_web_tip">Routes Telegram IP ranges (t.me, telegram.org, web.telegram.org, telegra.ph, telesco.pe) through VPN for all browsers. Other sites stay direct. When OFF, routes the Telegram app only (incl. P2P calls).</string>
+    <string name="btn_open_links_settings">Allow t.me links → Telegram</string>
+    <string name="tip_open_links">Opens t.me, telegram.me and telegram.dog links straight in Telegram via tg:// even when Calls VPN is OFF. Enable “Open supported links” in Android settings.</string>
 </resources>

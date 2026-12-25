@@ -1,5 +1,6 @@
 package com.tgwsproxy.android.core
 
+import java.io.BufferedOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
@@ -107,9 +108,11 @@ class Relay(
         val mediaTag = if (isMedia) " media" else ""
         val pooled = cfProxyPool?.get(dc)
         val ws: RawWebSocket
+        val cfDomain: String
         if (pooled != null) {
             ws = pooled.first
-            ProxyLog.i("[${c.label}] DC$dc$mediaTag -> CF proxy pool hit via ${pooled.second}")
+            cfDomain = pooled.second
+            ProxyLog.i("[${c.label}] DC$dc$mediaTag -> CF proxy pool hit via $cfDomain")
         } else {
             ProxyLog.i("[${c.label}] DC$dc$mediaTag -> trying CF proxy")
             val started = rt.now()
@@ -119,7 +122,7 @@ class Relay(
             } else {
                 domains.flatMap { listOf(CfCandidate(it, secure = true), CfCandidate(it, secure = false)) }
             }
-            val won = ConnectRace<RawWebSocket>(rt.executor, maxParallel = 4, staggerMs = 150, discard = { it.close() }).run(
+            val won = ConnectRace<RawWebSocket>(rt.executor, maxParallel = 6, staggerMs = 120, discard = { it.close() }).run(
                 candidates,
                 onFail = { cand, e ->
                     if (cand.secure) rt.preferInsecure = true
@@ -139,15 +142,16 @@ class Relay(
             } ?: return false
             ws = won.first
             val chosen = won.second
+            cfDomain = chosen.baseDomain
             val rtt = (rt.now() - started).coerceAtLeast(1L)
-            rt.balancer.markOk(chosen.baseDomain, rtt)
-            ProxyLog.i("[${c.label}] DC$dc$mediaTag CF proxy connected via ${chosen.baseDomain} (port ${if (chosen.secure) 443 else 80}) in $rtt ms")
-            if (!isMedia && rt.balancer.updateDomainForDc(dc, chosen.baseDomain)) {
+            rt.balancer.markOk(cfDomain, rtt)
+            ProxyLog.i("[${c.label}] DC$dc$mediaTag CF proxy connected via $cfDomain (port ${if (chosen.secure) 443 else 80}) in $rtt ms")
+            if (!isMedia && rt.balancer.updateDomainForDc(dc, cfDomain)) {
                 ProxyLog.i("[${c.label}] Switched active CF domain")
             }
         }
         stats.connectionsCfproxy.incrementAndGet()
-        sendInitAndBridge(c, ws, relayInit, ctx, dc, isMedia, splitter)
+        sendInitAndBridge(c, ws, relayInit, ctx, dc, isMedia, splitter, cfDomain)
         return true
     }
 
@@ -193,7 +197,7 @@ class Relay(
 
     fun sendInitAndBridge(
         c: ClientConn, ws: RawWebSocket, relayInit: ByteArray, ctx: CryptoCtx,
-        dc: Int?, isMedia: Boolean, splitter: MsgSplitter?,
+        dc: Int?, isMedia: Boolean, splitter: MsgSplitter?, cfDomain: String? = null,
     ) {
         try {
             ws.send(relayInit)
@@ -201,14 +205,17 @@ class Relay(
             ws.abort()
             throw e
         }
-        bridgeWs(c, ws, ctx, dc, isMedia, splitter)
+        bridgeWs(c, ws, ctx, dc, isMedia, splitter, cfDomain)
     }
 
     /**
      * Bidirectional TCP(client) <-> WS(telegram) with re-encryption:
      * client ciphertext -> decrypt(clt) -> encrypt(tg) -> WS, and back.
      */
-    fun bridgeWs(c: ClientConn, ws: RawWebSocket, ctx: CryptoCtx, dc: Int?, isMedia: Boolean, splitter: MsgSplitter?) {
+    fun bridgeWs(
+        c: ClientConn, ws: RawWebSocket, ctx: CryptoCtx,
+        dc: Int?, isMedia: Boolean, splitter: MsgSplitter?, cfDomain: String? = null,
+    ) {
         val dcTag = if (dc != null) "DC$dc${if (isMedia) "m" else ""}" else "DC?"
         val started = rt.now()
         val upBytes = AtomicLong()
@@ -266,6 +273,7 @@ class Relay(
             null
         }
 
+        val bout = BufferedOutputStream(c.output, 256 * 1024)
         try {
             while (up != null) {
                 val data = ws.recv()
@@ -277,8 +285,16 @@ class Relay(
                 stats.bytesDown.addAndGet(n.toLong())
                 downBytes += n
                 downPkts++
-                c.output.write(ctx.cltEnc.update(ctx.tgDec.update(data)))
-                c.output.flush()
+                ctx.tgDec.updateInPlace(data)
+                ctx.cltEnc.updateInPlace(data)
+                bout.write(data)
+                if (!ws.hasBufferedData()) {
+                    bout.flush()
+                }
+            }
+            try {
+                bout.flush()
+            } catch (_: IOException) {
             }
         } catch (_: EOFException) {
             finish("upstream: tcp_reset")
@@ -294,7 +310,11 @@ class Relay(
             } catch (_: Exception) {
             }
         }
-        val elapsed = (rt.now() - started) / 1000.0
+        val elapsedMs = (rt.now() - started).coerceAtLeast(1L)
+        if (cfDomain != null) {
+            rt.balancer.recordThroughput(cfDomain, downBytes, elapsedMs)
+        }
+        val elapsed = elapsedMs / 1000.0
         ProxyLog.i(
             "[${c.label}] $dcTag WS session closed (${reason.get()}): " +
                 "^${humanBytes(upBytes.get())} (${upPkts.get()} pkts) " +

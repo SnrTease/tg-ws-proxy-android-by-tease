@@ -160,4 +160,8 @@
     <string name="calls_vpn_err_empty_conf">Сначала вставьте конфиг WireGuard/AmneziaWG.</string>
     <string name="calls_vpn_err_warp">Не удалось зарегистрировать профиль WARP: %1$s</string>
     <string name="calls_vpn_err_other">Ошибка VPN для звонков: %1$s</string>
+    <string name="calls_vpn_tg_web_label">Открывать t.me / telegra.ph в браузерах</string>
+    <string name="calls_vpn_tg_web_tip">Направляет IP-диапазоны Telegram (t.me, telegram.org, web.telegram.org, telegra.ph, telesco.pe) через VPN во всех браузерах. Остальные сайты идут напрямую. Если выключено — через VPN идёт только приложение Telegram (включая P2P-звонки).</string>
+    <string name="btn_open_links_settings">Настроить ссылки t.me → Telegram</string>
+    <string name="tip_open_links">Открывает ссылки t.me, telegram.me и telegram.dog сразу в Telegram через tg:// даже без VPN. Включите «Открывать поддерживаемые ссылки» в настройках Android.</string>
 </resources>

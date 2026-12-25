@@ -17,6 +17,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ import (
 	"github.com/Diniboy1123/usque/api"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
+	"github.com/yosida95/uritemplate/v3"
 	"golang.org/x/crypto/curve25519"
 	"golang.org/x/sys/unix"
 )
@@ -442,11 +444,15 @@ func (m *masqueRunner) loop(
 				ep := &net.UDPAddr{IP: ip, Port: port}
 				dialCtx, dialCancel := context.WithTimeout(ctx, 4500*time.Millisecond)
 				qc := &quic.Config{
-					EnableDatagrams:   true,
-					InitialPacketSize: 1280,
-					KeepAlivePeriod:   5 * time.Second,
+					EnableDatagrams:                true,
+					InitialPacketSize:              1280,
+					KeepAlivePeriod:                5 * time.Second,
+					InitialStreamReceiveWindow:     4 * 1024 * 1024,
+					MaxStreamReceiveWindow:         16 * 1024 * 1024,
+					InitialConnectionReceiveWindow: 8 * 1024 * 1024,
+					MaxConnectionReceiveWindow:     32 * 1024 * 1024,
 				}
-				u, t, ic, rsp, err := api.ConnectTunnel(dialCtx, tlsCfg, qc, masqueConnectURI, ep)
+				u, t, ic, rsp, err := connectMasqueTuned(dialCtx, tlsCfg, qc, masqueConnectURI, ep)
 				dialCancel()
 				if err == nil && rsp != nil && rsp.StatusCode == 200 {
 					uc, tr, ipCon = u, t, ic
@@ -559,6 +565,51 @@ func (m *masqueRunner) loop(
 		case <-time.After(1 * time.Second):
 		}
 	}
+}
+
+// connectMasqueTuned mirrors api.ConnectTunnel but enlarges the UDP socket buffers
+// (4 MB, well below Android's 16 MB rmem_max / 8 MB wmem_max) to prevent packet drops
+// and sustain high throughput for videos/files over high-RTT links.
+func connectMasqueTuned(
+	ctx context.Context,
+	tlsCfg *tls.Config,
+	qc *quic.Config,
+	connectUri string,
+	endpoint *net.UDPAddr,
+) (*net.UDPConn, *http3.Transport, *connectip.Conn, *http.Response, error) {
+	network := "udp4"
+	localIP := net.IPv4zero
+	if endpoint.IP.To4() == nil {
+		network = "udp6"
+		localIP = net.IPv6zero
+	}
+	uc, err := net.ListenUDP(network, &net.UDPAddr{IP: localIP, Port: 0})
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	_ = uc.SetReadBuffer(4 * 1024 * 1024)
+	_ = uc.SetWriteBuffer(4 * 1024 * 1024)
+
+	qconn, err := quic.Dial(ctx, uc, endpoint, tlsCfg, qc)
+	if err != nil {
+		return uc, nil, nil, nil, err
+	}
+	tr := &http3.Transport{
+		EnableDatagrams: true,
+		AdditionalSettings: map[uint64]uint64{
+			0x276: 1,
+		},
+		DisableCompression: true,
+	}
+	hconn := tr.NewClientConn(qconn)
+	tmpl := uritemplate.MustNew(connectUri)
+	headers := http.Header{"User-Agent": []string{""}}
+	ipConn, rsp, err := connectip.Dial(ctx, hconn, tmpl, "cf-connect-ip", headers, true)
+	if err != nil {
+		_ = tr.Close()
+		return uc, nil, nil, nil, err
+	}
+	return uc, tr, ipConn, rsp, nil
 }
 
 // GetActiveEndpoint returns the active endpoint label for UI/logs.

@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -123,6 +124,12 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
         CallsVpnCard(
             status = vpnStatus,
+            telegramWebEnabled = settings.callsVpnTelegramWeb,
+            onToggleTelegramWeb = { enabled ->
+                repo.update(settings.copy(callsVpnTelegramWeb = enabled))
+                CallsVpnService.restartIfRunning(ctx)
+            },
+            onOpenLinksSettings = { openAppLinksSettings(ctx) },
             onStart = {
                 if (needsNotifPermission) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 val prepare = VpnService.prepare(ctx)
@@ -260,6 +267,9 @@ private fun StatusCard(status: ProxyState.Status) {
 @Composable
 private fun CallsVpnCard(
     status: CallsVpnState.Status,
+    telegramWebEnabled: Boolean,
+    onToggleTelegramWeb: (Boolean) -> Unit,
+    onOpenLinksSettings: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -321,6 +331,23 @@ private fun CallsVpnCard(
                 FilledTonalButton(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.calls_vpn_btn_enable))
                 }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(R.string.calls_vpn_tg_web_label),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = telegramWebEnabled, onCheckedChange = onToggleTelegramWeb)
+            }
+            TextButton(
+                onClick = onOpenLinksSettings,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(stringResource(R.string.btn_open_links_settings))
             }
             Text(
                 stringResource(R.string.calls_vpn_note),
@@ -433,6 +460,22 @@ private fun requestIgnoreBatteryOptimizations(ctx: Context) {
     } catch (_: Exception) {
         try {
             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (_: Exception) {
+        }
+    }
+}
+
+fun openAppLinksSettings(ctx: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= 31) {
+        Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+    }
+    try {
+        ctx.startActivity(intent)
+    } catch (_: Exception) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
         } catch (_: Exception) {
         }
     }
