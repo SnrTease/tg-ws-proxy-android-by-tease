@@ -35,5 +35,6 @@ object CallsVpnState {
 
     fun setStatus(s: Status) {
         _status.value = s
+        com.tgwsproxy.android.service.ExternalVpnMonitor.onOwnVpnStateChanged()
     }
 }

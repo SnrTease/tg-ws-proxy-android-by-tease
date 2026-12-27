@@ -166,4 +166,12 @@
     <string name="calls_vpn_tg_web_tip">Routes Telegram IP ranges (t.me, telegram.org, web.telegram.org, telegra.ph, telesco.pe) through VPN for all browsers. Other sites stay direct. When OFF, routes the Telegram app only (incl. P2P calls).</string>
     <string name="btn_open_links_settings">Allow t.me links → Telegram</string>
     <string name="tip_open_links">Opens t.me, telegram.me and telegram.dog links straight in Telegram via tg:// even when Calls VPN is OFF. Enable “Open supported links” in Android settings.</string>
+    <string name="ext_vpn_title">External VPN detected</string>
+    <string name="ext_vpn_bypass_active">Proxy sockets are attempting to bypass the VPN directly via %1$s (with automatic fallback if blocked).</string>
+    <string name="ext_vpn_bypass_blocked">The external VPN disallows bypass — proxy traffic is going through it (double tunnel). Add TG WS Proxy to exclusions (split tunneling) in your VPN app.</string>
+    <string name="ext_vpn_bypass_off">Proxy traffic is routed through your active VPN. Add TG WS Proxy to VPN exclusions for best speed.</string>
+    <string name="ext_vpn_bypass_no_net">No underlying physical network found — proxy traffic uses the active VPN.</string>
+    <string name="ext_vpn_calls_note">Note: “Telegram Calls (VPN)” cannot run at the same time as another VPN (Android allows only one active VpnService).</string>
+    <string name="label_bypass_ext_vpn">Try bypassing external VPN</string>
+    <string name="tip_bypass_ext_vpn">Attempts to bind MTProto proxy sockets to Wi-Fi/LTE when another VPN is active (works only if that VPN allows bypass).</string>
 </resources>

@@ -60,6 +60,7 @@ import com.tgwsproxy.android.data.SettingsError
 import com.tgwsproxy.android.data.SettingsRepository
 import com.tgwsproxy.android.data.validate
 import com.tgwsproxy.android.service.CallsVpnService
+import com.tgwsproxy.android.service.ExternalVpnMonitor
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
 import com.tgwsproxy.android.vpn.WarpClient
@@ -90,6 +91,7 @@ private class FormState(s: AppSettings) {
     var callsVpnMode by mutableStateOf(s.callsVpnMode)
     var callsVpnCustomConf by mutableStateOf(s.callsVpnCustomConf)
     var callsVpnTelegramWeb by mutableStateOf(s.callsVpnTelegramWeb)
+    var bypassExternalVpn by mutableStateOf(s.bypassExternalVpn)
 
     fun applyStrategy(strat: ProxyStrategy) {
         val s = toSettings().withStrategy(strat)
@@ -122,6 +124,7 @@ private class FormState(s: AppSettings) {
         callsVpnMode = callsVpnMode,
         callsVpnCustomConf = callsVpnCustomConf,
         callsVpnTelegramWeb = callsVpnTelegramWeb,
+        bypassExternalVpn = bypassExternalVpn,
     )
 }
 
@@ -273,6 +276,11 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             SwitchRow(stringResource(R.string.label_wakelock), form.wakeLock, stringResource(R.string.tip_wakelock)) {
                 form.wakeLock = it
             }
+            SwitchRow(
+                stringResource(R.string.label_bypass_ext_vpn),
+                form.bypassExternalVpn,
+                stringResource(R.string.tip_bypass_ext_vpn),
+            ) { form.bypassExternalVpn = it }
 
             Section(stringResource(R.string.calls_vpn_title))
             Tip(stringResource(R.string.calls_vpn_desc))
@@ -361,6 +369,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     return@ExtendedFloatingActionButton
                 }
                 repo.update(s)
+                ExternalVpnMonitor.setBypassEnabled(s.bypassExternalVpn)
                 val running = ProxyState.isActive
                 if (running) ProxyService.restartIfRunning(ctx)
                 if (com.tgwsproxy.android.vpn.CallsVpnState.isActive) CallsVpnService.restartIfRunning(ctx)

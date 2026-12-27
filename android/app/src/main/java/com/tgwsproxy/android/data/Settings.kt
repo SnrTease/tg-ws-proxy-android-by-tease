@@ -47,6 +47,7 @@ data class AppSettings(
     val callsVpnMode: String = CALLS_VPN_MODE_AUTO_WARP,
     val callsVpnCustomConf: String = "",
     val callsVpnTelegramWeb: Boolean = false,
+    val bypassExternalVpn: Boolean = true,
 ) {
     fun toProxyConfig(): ProxyConfig = ProxyConfig(
         port = port,
@@ -155,6 +156,7 @@ class SettingsRepository private constructor(context: Context) {
             callsVpnMode = prefs.getString(K_CALLS_VPN_MODE, d.callsVpnMode) ?: d.callsVpnMode,
             callsVpnCustomConf = prefs.getString(K_CALLS_VPN_CONF, d.callsVpnCustomConf) ?: d.callsVpnCustomConf,
             callsVpnTelegramWeb = prefs.getBoolean(K_CALLS_VPN_TG_WEB, d.callsVpnTelegramWeb),
+            bypassExternalVpn = prefs.getBoolean(K_BYPASS_EXT_VPN, d.bypassExternalVpn),
         )
         // Persist the generated secret on first launch so the tg:// link stays stable.
         if (secret == null) save(s)
@@ -189,6 +191,7 @@ class SettingsRepository private constructor(context: Context) {
             .putString(K_CALLS_VPN_MODE, s.callsVpnMode)
             .putString(K_CALLS_VPN_CONF, s.callsVpnCustomConf)
             .putBoolean(K_CALLS_VPN_TG_WEB, s.callsVpnTelegramWeb)
+            .putBoolean(K_BYPASS_EXT_VPN, s.bypassExternalVpn)
             .apply()
     }
 
@@ -214,6 +217,7 @@ class SettingsRepository private constructor(context: Context) {
         private const val K_CALLS_VPN_MODE = "calls_vpn_mode"
         private const val K_CALLS_VPN_CONF = "calls_vpn_custom_conf"
         private const val K_CALLS_VPN_TG_WEB = "calls_vpn_telegram_web"
+        private const val K_BYPASS_EXT_VPN = "bypass_external_vpn"
 
         fun splitLines(s: String): List<String> = s.lines().map { it.trim() }.filter { it.isNotEmpty() }
 

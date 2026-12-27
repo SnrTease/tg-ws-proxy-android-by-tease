@@ -73,6 +73,7 @@ import com.tgwsproxy.android.data.AppSettings
 import com.tgwsproxy.android.data.ProxyStrategy
 import com.tgwsproxy.android.data.SettingsRepository
 import com.tgwsproxy.android.service.CallsVpnService
+import com.tgwsproxy.android.service.ExternalVpnMonitor
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
 import com.tgwsproxy.android.vpn.CallsVpnState
@@ -89,6 +90,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val status by ProxyState.status.collectAsStateWithLifecycle()
     val stats by ProxyState.stats.collectAsStateWithLifecycle()
     val vpnStatus by CallsVpnState.status.collectAsStateWithLifecycle()
+    val extVpn by ExternalVpnMonitor.state.collectAsStateWithLifecycle()
 
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
@@ -121,6 +123,16 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StatusCard(status)
+
+        if (extVpn.externalVpnActive) {
+            ExternalVpnBanner(
+                state = extVpn,
+                onToggleBypass = { enabled ->
+                    repo.update(settings.copy(bypassExternalVpn = enabled))
+                    ExternalVpnMonitor.setBypassEnabled(enabled)
+                },
+            )
+        }
 
         CallsVpnCard(
             status = vpnStatus,
@@ -260,6 +272,49 @@ private fun StatusCard(status: ProxyState.Status) {
                     else -> Unit
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExternalVpnBanner(
+    state: ExternalVpnMonitor.State,
+    onToggleBypass: (Boolean) -> Unit,
+) {
+    val message = when (state.bypassStatus) {
+        ExternalVpnMonitor.BypassStatus.BYPASS_ACTIVE ->
+            stringResource(R.string.ext_vpn_bypass_active, state.underlyingLabel.ifBlank { "Wi-Fi/LTE" })
+        ExternalVpnMonitor.BypassStatus.BLOCKED_BY_VPN ->
+            stringResource(R.string.ext_vpn_bypass_blocked)
+        ExternalVpnMonitor.BypassStatus.NO_UNDERLYING_NETWORK ->
+            stringResource(R.string.ext_vpn_bypass_no_net)
+        ExternalVpnMonitor.BypassStatus.OFF ->
+            stringResource(R.string.ext_vpn_bypass_off)
+    }
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.ext_vpn_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(message, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.label_bypass_ext_vpn),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = state.bypassEnabled, onCheckedChange = onToggleBypass)
+            }
+            Text(
+                stringResource(R.string.ext_vpn_calls_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+            )
         }
     }
 }

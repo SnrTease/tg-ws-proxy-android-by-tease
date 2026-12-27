@@ -164,4 +164,12 @@
     <string name="calls_vpn_tg_web_tip">Направляет IP-диапазоны Telegram (t.me, telegram.org, web.telegram.org, telegra.ph, telesco.pe) через VPN во всех браузерах. Остальные сайты идут напрямую. Если выключено — через VPN идёт только приложение Telegram (включая P2P-звонки).</string>
     <string name="btn_open_links_settings">Настроить ссылки t.me → Telegram</string>
     <string name="tip_open_links">Открывает ссылки t.me, telegram.me и telegram.dog сразу в Telegram через tg:// даже без VPN. Включите «Открывать поддерживаемые ссылки» в настройках Android.</string>
+    <string name="ext_vpn_title">Обнаружен активный VPN</string>
+    <string name="ext_vpn_bypass_active">Прокси пробует идти напрямую через %1$s (в обход VPN), с автоматическим откатом при блокировке.</string>
+    <string name="ext_vpn_bypass_blocked">Сторонний VPN запрещает прямой обход — трафик прокси идёт через него (двойной туннель). Добавьте TG WS Proxy в исключения (раздельное туннелирование) этого VPN.</string>
+    <string name="ext_vpn_bypass_off">Трафик прокси сейчас идёт через ваш VPN. Для лучшей скорости добавьте TG WS Proxy в исключения VPN.</string>
+    <string name="ext_vpn_bypass_no_net">Физическая сеть не найдена — прокси работает через активный VPN.</string>
+    <string name="ext_vpn_calls_note">Важно: «Звонки Telegram (VPN)» нельзя включать одновременно с другим VPN (в Android работает только один VpnService).</string>
+    <string name="label_bypass_ext_vpn">Пробовать обход чужого VPN</string>
+    <string name="tip_bypass_ext_vpn">Пытается привязать сокеты MTProto-прокси к Wi-Fi/LTE при активном стороннем VPN (работает, только если этот VPN разрешает обход).</string>
 </resources>

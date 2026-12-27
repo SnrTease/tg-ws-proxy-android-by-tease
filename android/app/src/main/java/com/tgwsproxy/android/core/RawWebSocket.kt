@@ -70,6 +70,13 @@ object NetPlatform {
     @Volatile
     var hostnameVerifier: ((String, SSLSession) -> Boolean)? = null
 
+    /**
+     * Optional hook to bind outgoing sockets to a physical non-VPN network
+     * when an external VPN with allowBypass=true is active. Returns true if bound.
+     */
+    @Volatile
+    var socketBinder: ((Socket) -> Boolean)? = null
+
     val sslFactory: SSLSocketFactory by lazy { SSLSocketFactory.getDefault() as SSLSocketFactory }
 
     fun tuneSocket(s: Socket, bufferSize: Int) {
@@ -283,11 +290,20 @@ object NetPlatform {
         tls: Boolean,
         sni: String,
         verifyHost: Boolean,
+        allowBind: Boolean = true,
     ): Socket {
         val raw = Socket()
         val t0 = nowMs()
         val epKey = addr?.hostAddress?.let { "$it:$port" }
+        var wasBound = false
         try {
+            if (allowBind) {
+                wasBound = try {
+                    socketBinder?.invoke(raw) == true
+                } catch (_: Throwable) {
+                    false
+                }
+            }
             tuneSocket(raw, bufferSize)
             if (addr != null) {
                 raw.connect(InetSocketAddress(addr, port), timeoutMs)
@@ -324,11 +340,16 @@ object NetPlatform {
             }
             return result
         } catch (e: Throwable) {
-            if (epKey != null) badEndpoints[epKey] = nowMs()
             try {
                 raw.close()
             } catch (_: Exception) {
             }
+            // If bypassing an external VPN failed (e.g. VPN enforces strict routing or ISP blocked
+            // direct access), transparently fall back once to the default system route.
+            if (wasBound) {
+                return connectSingle(addr, host, port, timeoutMs, bufferSize, tls, sni, verifyHost, allowBind = false)
+            }
+            if (epKey != null) badEndpoints[epKey] = nowMs()
             throw e
         }
     }
