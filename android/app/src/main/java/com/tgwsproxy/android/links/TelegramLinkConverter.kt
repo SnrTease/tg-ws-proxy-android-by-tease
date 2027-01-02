@@ -19,17 +19,45 @@ object TelegramLinkConverter {
         "www.telegram.dog",
     )
 
+    private val PHONE_NUMBER_RE = Regex("""^\d{7,15}$""")
+
+    private val RESOLVE_VALUE_PARAMS = listOf(
+        "start",
+        "startapp",
+        "startattach",
+        "startgroup",
+        "startchannel",
+        "admin",
+        "attach",
+        "game",
+        "thread",
+        "topic",
+        "comment",
+        "text",
+        "appname",
+        "mode",
+        "t",
+    )
+
+    private val RESOLVE_FLAG_PARAMS = listOf(
+        "single",
+        "boost",
+        "voicechat",
+        "livestream",
+        "videochat",
+        "profile",
+        "direct",
+    )
+
     fun isTelegramShortHost(host: String?): Boolean =
-        host != null && host.lowercase() in TELEGRAM_HOSTS
+        host != null && host.trimEnd('.').lowercase() in TELEGRAM_HOSTS
 
     fun toTgUri(rawUrl: String): String? {
-        val uri = try {
-            URI(rawUrl.trim())
-        } catch (_: Exception) {
-            return null
-        }
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return null
+        val uri = parseUriLenient(trimmed) ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
-        if (scheme == "tg") return rawUrl.trim()
+        if (scheme == "tg") return trimmed
         if (scheme != "http" && scheme != "https") return null
         if (!isTelegramShortHost(uri.host)) return null
 
@@ -43,9 +71,15 @@ object TelegramLinkConverter {
         val first = segments[0]
         val firstLower = first.lowercase()
 
-        // Invite links: t.me/+HASH or t.me/joinchat/HASH
+        // Phone number links (t.me/+79991234567) vs invite links (t.me/+AbCdEf123)
         if (first.startsWith("+") && first.length > 1) {
-            return "tg://join?invite=${encode(first.substring(1))}"
+            val rest = first.substring(1)
+            val normalizedPhone = rest.replace("-", "").replace(" ", "")
+            return if (PHONE_NUMBER_RE.matches(normalizedPhone)) {
+                "tg://resolve?phone=${encode(normalizedPhone)}"
+            } else {
+                "tg://join?invite=${encode(rest)}"
+            }
         }
         if (firstLower == "joinchat" && segments.size >= 2) {
             return "tg://join?invite=${encode(segments[1])}"
@@ -57,12 +91,27 @@ object TelegramLinkConverter {
             return if (q.isNotEmpty()) "tg://$firstLower?$q" else "tg://$firstLower"
         }
 
-        // Stickers / Emoji / Chat folders
+        // Stickers / Emoji / Chat folders / Themes / Backgrounds / Language / Giftcode / Invoice
         if ((firstLower == "addstickers" || firstLower == "addemoji") && segments.size >= 2) {
             return "tg://$firstLower?set=${encode(segments[1])}"
         }
         if (firstLower == "addlist" && segments.size >= 2) {
             return "tg://addlist?slug=${encode(segments[1])}"
+        }
+        if (firstLower == "addtheme" && segments.size >= 2) {
+            return "tg://addtheme?slug=${encode(segments[1])}"
+        }
+        if (firstLower == "bg" && segments.size >= 2) {
+            return "tg://bg?slug=${encode(segments[1])}"
+        }
+        if (firstLower == "setlanguage" && segments.size >= 2) {
+            return "tg://setlanguage?lang=${encode(segments[1])}"
+        }
+        if (firstLower == "giftcode" && segments.size >= 2) {
+            return "tg://giftcode?slug=${encode(segments[1])}"
+        }
+        if (firstLower == "invoice" && segments.size >= 2) {
+            return "tg://invoice?slug=${encode(segments[1])}"
         }
 
         // Share link: t.me/share/url?url=...&text=...
@@ -73,14 +122,21 @@ object TelegramLinkConverter {
             return if (out.isNotEmpty()) "tg://msg_url?${out.joinToString("&")}" else null
         }
 
-        // Private channel post: t.me/c/CHANNEL_ID/POST_ID
+        // Private channel/supergroup post or forum topic:
+        // t.me/c/CHANNEL_ID/POST_ID  or  t.me/c/CHANNEL_ID/TOPIC_ID/POST_ID
         if (firstLower == "c" && segments.size >= 3) {
-            val out = mutableListOf(
-                "channel=${encode(segments[1])}",
-                "post=${encode(segments[2])}",
-            )
-            appendIfPresent(out, queryParams, "thread")
+            val out = mutableListOf("channel=${encode(segments[1])}")
+            val seg2 = segments[2]
+            val seg3 = segments.getOrNull(3)
+            if (seg3 != null && seg2.all(Char::isDigit) && seg3.all(Char::isDigit)) {
+                out.add("thread=${encode(seg2)}")
+                out.add("post=${encode(seg3)}")
+            } else {
+                out.add("post=${encode(seg2)}")
+                appendIfPresent(out, queryParams, "thread")
+            }
             appendIfPresent(out, queryParams, "comment")
+            appendIfPresent(out, queryParams, "t")
             if ("single" in queryParams) out.add("single")
             return "tg://privatepost?${out.joinToString("&")}"
         }
@@ -96,29 +152,58 @@ object TelegramLinkConverter {
             return "tg://login?code=${encode(segments[1])}"
         }
 
-        // Public preview: t.me/s/USERNAME[/POST_ID]
+        // Public preview: t.me/s/USERNAME[/POST_ID | /TOPIC_ID/POST_ID]
         val domain: String
-        val post: String?
+        val second: String?
+        val third: String?
         if (firstLower == "s" && segments.size >= 2) {
             domain = segments[1]
-            post = segments.getOrNull(2)
+            second = segments.getOrNull(2)
+            third = segments.getOrNull(3)
         } else if (firstLower == "s") {
             return null
         } else {
             domain = first
-            post = segments.getOrNull(1)
+            second = segments.getOrNull(1)
+            third = segments.getOrNull(2)
         }
 
         val out = mutableListOf("domain=${encode(domain)}")
-        if (post != null && post.all(Char::isDigit)) {
-            out.add("post=${encode(post)}")
+        var handledAppName = false
+        var handledThread = false
+        if (second != null && third != null && second.all(Char::isDigit) && third.all(Char::isDigit)) {
+            out.add("thread=${encode(second)}")
+            out.add("post=${encode(third)}")
+            handledThread = true
+        } else if (second != null && second.all(Char::isDigit)) {
+            out.add("post=${encode(second)}")
+        } else if (second != null && second.isNotBlank() && firstLower != "s" && !queryParams.containsKey("appname")) {
+            // Named Telegram Mini App: t.me/botname/appname?startapp=...
+            out.add("appname=${encode(second)}")
+            handledAppName = true
         }
-        for (key in listOf("start", "startapp", "startattach", "attach", "thread", "comment", "text", "voicechat", "livestream", "profile", "appname")) {
+
+        for (key in RESOLVE_VALUE_PARAMS) {
+            if (key == "appname" && handledAppName) continue
+            if (key == "thread" && handledThread) continue
+            if (key in RESOLVE_FLAG_PARAMS) continue
             appendIfPresent(out, queryParams, key)
         }
-        if ("single" in queryParams) out.add("single")
-        if ("boost" in queryParams) out.add("boost")
+        for (key in RESOLVE_FLAG_PARAMS) {
+            val value = queryParams[key] ?: continue
+            if (value.isEmpty()) out.add(key) else out.add("$key=${encode(value)}")
+        }
         return "tg://resolve?${out.joinToString("&")}"
+    }
+
+    private fun parseUriLenient(raw: String): URI? = try {
+        URI(raw)
+    } catch (_: Exception) {
+        try {
+            URI(raw.replace(" ", "%20"))
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun appendIfPresent(out: MutableList<String>, params: Map<String, String>, key: String) {

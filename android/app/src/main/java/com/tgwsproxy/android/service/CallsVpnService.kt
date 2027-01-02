@@ -32,6 +32,8 @@ import com.tgwsproxy.android.vpn.WgConfigParser
 import com.tgwsproxy.android.vpn.WgParsedConfig
 import org.json.JSONObject
 import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.util.concurrent.Executors
 
 /**
@@ -170,7 +172,7 @@ class CallsVpnService : VpnService() {
                     activeEndpoint = "$resolvedIp:${cfg.endpointPort}"
                     activeConfig = cfg
 
-                    val pfd = establishTunnel(cfg.addresses, cfg.dnsServers, cfg.mtu, settings.callsVpnTelegramWeb) ?: return@execute
+                    val pfd = establishTunnel(cfg.addresses, cfg.dnsServers, cfg.mtu, settings.callsVpnTelegramWeb, resolvedIp) ?: return@execute
                     tunPfd = pfd
                     val fd = pfd.detachFd()
                     tunPfd = null
@@ -200,7 +202,7 @@ class CallsVpnService : VpnService() {
                         add(WgConfigParser.parseCidr(if ('/' in v4) v4 else "$v4/32"))
                         if (v6 != null) add(WgConfigParser.parseCidr(if ('/' in v6) v6 else "$v6/128"))
                     }
-                    val pfd = establishTunnel(addrs, listOf("1.1.1.1", "8.8.8.8"), 1280, settings.callsVpnTelegramWeb) ?: return@execute
+                    val pfd = establishTunnel(addrs, listOf("1.1.1.1", "8.8.8.8"), 1280, settings.callsVpnTelegramWeb, ep) ?: return@execute
                     tunPfd = pfd
                     val fd = pfd.detachFd()
                     tunPfd = null
@@ -237,6 +239,7 @@ class CallsVpnService : VpnService() {
         dnsServers: List<String>,
         mtu: Int,
         includeTelegramWeb: Boolean,
+        endpointIp: String,
     ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession("TG Calls VPN")
@@ -263,6 +266,22 @@ class CallsVpnService : VpnService() {
             if (hasV6) {
                 for ((cidr, prefix) in TELEGRAM_IPV6_ROUTES) {
                     builder.addRoute(cidr, prefix)
+                }
+            }
+            // Also route public DNS servers through the tunnel so ISP DNS hijacking/blocking
+            // cannot break t.me / telegram.org / telegra.ph resolution (or other apps' DNS).
+            for (dns in dnsServers) {
+                val clean = dns.trim()
+                if (clean.isEmpty() || clean == endpointIp) continue
+                if (!isRoutablePublicIpLiteral(clean)) continue
+                try {
+                    val addr = InetAddress.getByName(clean)
+                    if (addr is Inet4Address) {
+                        builder.addRoute(clean, 32)
+                    } else if (addr is Inet6Address && hasV6) {
+                        builder.addRoute(clean, 128)
+                    }
+                } catch (_: Exception) {
                 }
             }
             ProxyLog.i("Calls VPN routing mode: Telegram web & IP ranges across all browsers/apps")
@@ -426,11 +445,34 @@ class CallsVpnService : VpnService() {
         val TELEGRAM_PACKAGES = listOf(
             "org.telegram.messenger",
             "org.telegram.messenger.web",
+            "org.telegram.messenger.beta",
             "org.telegram.plus",
             "org.thunderdog.challegram",
             "tw.nekomimi.nekogram",
             "nekox.messenger",
+            "com.radolyn.ayugram",
+            "com.exteragram.messenger",
+            "uz.unnarsx.cherrygram",
+            "com.iMe.android",
+            "org.forkgram.messenger",
+            "app.nicegram",
         )
+
+        private val IPV4_LITERAL = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+
+        private fun isRoutablePublicIpLiteral(ip: String): Boolean {
+            if (!IPV4_LITERAL.matches(ip) && ':' !in ip) return false
+            return try {
+                val addr = InetAddress.getByName(ip)
+                !addr.isLoopbackAddress &&
+                    !addr.isAnyLocalAddress &&
+                    !addr.isLinkLocalAddress &&
+                    !addr.isSiteLocalAddress &&
+                    !addr.isMulticastAddress
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         // Covers t.me, telegram.me, telegram.org, web.telegram.org, telegra.ph, telesco.pe, DC1-DC5.
         val TELEGRAM_IPV4_ROUTES = listOf(

@@ -3,6 +3,7 @@ package com.tgwsproxy.android.ui
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -23,16 +24,22 @@ class TelegramLinkActivity : Activity() {
         if (!raw.isNullOrBlank()) {
             val tgUri = TelegramLinkConverter.toTgUri(raw)
             if (tgUri != null && launchInTelegram(tgUri)) {
-                ProxyLog.d { "Rewrote $raw -> $tgUri" }
+                ProxyLog.i("Link opened in Telegram: $raw -> $tgUri")
             } else {
-                openOriginalOutsideSelf(raw)
+                ProxyLog.w("Link fallback (tgUri=${tgUri ?: "null"}): $raw")
+                openOriginalOutsideSelf(raw, skipTelegram = tgUri != null)
             }
         }
         finish()
     }
 
     private fun launchInTelegram(tgUri: String): Boolean {
-        val parsed = Uri.parse(tgUri)
+        val parsed = try {
+            Uri.parse(tgUri)
+        } catch (e: Exception) {
+            ProxyLog.w("Invalid rewritten tg URI: $tgUri (${e.message})")
+            return false
+        }
         for (pkg in CallsVpnService.TELEGRAM_PACKAGES) {
             val tgIntent = Intent(Intent.ACTION_VIEW, parsed).apply {
                 setPackage(pkg)
@@ -42,6 +49,8 @@ class TelegramLinkActivity : Activity() {
                 startActivity(tgIntent)
                 return true
             } catch (_: ActivityNotFoundException) {
+            } catch (e: Exception) {
+                ProxyLog.w("Failed to open $pkg for $tgUri: ${e.message}")
             }
         }
         // Fallback: let any installed Telegram-compatible app handle tg://
@@ -58,17 +67,26 @@ class TelegramLinkActivity : Activity() {
         }
     }
 
-    private fun openOriginalOutsideSelf(rawUrl: String) {
-        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+    private fun openOriginalOutsideSelf(rawUrl: String, skipTelegram: Boolean) {
+        val parsed = try {
+            Uri.parse(rawUrl)
+        } catch (_: Exception) {
+            return
+        }
+        val viewIntent = Intent(Intent.ACTION_VIEW, parsed).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val candidates = packageManager.queryIntentActivities(viewIntent, 0)
+        val excluded = if (skipTelegram) CallsVpnService.TELEGRAM_PACKAGES.toSet() + packageName else setOf(packageName)
+        val candidate = packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
             .mapNotNull { it.activityInfo?.packageName }
-            .firstOrNull { it != packageName }
-        if (candidates != null) {
+            .firstOrNull { it !in excluded }
+            ?: packageManager.queryIntentActivities(viewIntent, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+                .firstOrNull { it !in excluded }
+        if (candidate != null) {
             try {
-                viewIntent.setPackage(candidates)
+                viewIntent.setPackage(candidate)
                 startActivity(viewIntent)
             } catch (_: ActivityNotFoundException) {
             }

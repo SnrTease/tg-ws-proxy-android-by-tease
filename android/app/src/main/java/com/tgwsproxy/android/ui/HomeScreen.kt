@@ -115,6 +115,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     }
     val batteryOptimized = remember(resumeTick) { !isIgnoringBatteryOptimizations(ctx) }
+    val tgLinksEnabled = remember(resumeTick) { isTelegramLinkHandlingEnabled(ctx) }
 
     // Link host may need a (tiny) network lookup for 0.0.0.0, so compute it off the main thread.
     val linkHost by produceState(initialValue = settings.host, settings.host) {
@@ -154,6 +155,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         CallsVpnCard(
             status = vpnStatus,
             telegramWebEnabled = settings.callsVpnTelegramWeb,
+            tgLinksEnabled = tgLinksEnabled,
             onToggleTelegramWeb = { enabled ->
                 repo.update(settings.copy(callsVpnTelegramWeb = enabled))
                 CallsVpnService.restartIfRunning(ctx)
@@ -518,6 +520,7 @@ private fun ExternalVpnBanner(
 private fun CallsVpnCard(
     status: CallsVpnState.Status,
     telegramWebEnabled: Boolean,
+    tgLinksEnabled: Boolean?,
     onToggleTelegramWeb: (Boolean) -> Unit,
     onOpenLinksSettings: () -> Unit,
     onStart: () -> Unit,
@@ -592,6 +595,15 @@ private fun CallsVpnCard(
                     modifier = Modifier.weight(1f),
                 )
                 Switch(checked = telegramWebEnabled, onCheckedChange = onToggleTelegramWeb)
+            }
+            if (tgLinksEnabled != null) {
+                Text(
+                    stringResource(
+                        if (tgLinksEnabled) R.string.tg_links_status_on else R.string.tg_links_status_off,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (tgLinksEnabled) Color(0xFF2E9E5B) else Color(0xFFC98A00),
+                )
             }
             TextButton(
                 onClick = onOpenLinksSettings,
@@ -712,6 +724,21 @@ private fun requestIgnoreBatteryOptimizations(ctx: Context) {
             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (_: Exception) {
         }
+    }
+}
+
+private fun isTelegramLinkHandlingEnabled(ctx: Context): Boolean? {
+    if (Build.VERSION.SDK_INT < 31) return null
+    return try {
+        val dvm = ctx.getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
+            ?: return null
+        val state = dvm.getDomainVerificationUserState(ctx.packageName) ?: return null
+        if (!state.isLinkHandlingAllowed) return false
+        val tMeState = state.hostToStateMap["t.me"] ?: return false
+        tMeState == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_SELECTED ||
+            tMeState == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_VERIFIED
+    } catch (_: Exception) {
+        null
     }
 }
 

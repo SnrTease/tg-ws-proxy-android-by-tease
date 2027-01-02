@@ -15,10 +15,27 @@
     <queries>
         <package android:name="org.telegram.messenger" />
         <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.telegram.messenger.beta" />
         <package android:name="org.telegram.plus" />
         <package android:name="org.thunderdog.challegram" />
         <package android:name="tw.nekomimi.nekogram" />
         <package android:name="nekox.messenger" />
+        <package android:name="com.radolyn.ayugram" />
+        <package android:name="com.exteragram.messenger" />
+        <package android:name="uz.unnarsx.cherrygram" />
+        <package android:name="com.iMe.android" />
+        <package android:name="org.forkgram.messenger" />
+        <package android:name="app.nicegram" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="tg" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -55,8 +72,9 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
