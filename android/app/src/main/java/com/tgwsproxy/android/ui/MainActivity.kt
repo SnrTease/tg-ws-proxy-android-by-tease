@@ -45,16 +45,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.tgwsproxy.android.R
 import com.tgwsproxy.android.service.LogStore
+import com.tgwsproxy.android.service.UpdateManager
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        UpdateManager.checkOnLaunch(this)
         setContent {
             AppTheme {
                 AppRoot()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        UpdateManager.onHostResume(this)
     }
 }
 

@@ -39,6 +39,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -65,9 +67,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tgwsproxy.android.BuildConfig
 import com.tgwsproxy.android.R
 import com.tgwsproxy.android.core.ProxyConfig
 import com.tgwsproxy.android.core.Stats
+import com.tgwsproxy.android.core.UpdateChecker
 import com.tgwsproxy.android.core.humanBytes
 import com.tgwsproxy.android.data.AppSettings
 import com.tgwsproxy.android.data.ProxyStrategy
@@ -76,6 +80,7 @@ import com.tgwsproxy.android.service.CallsVpnService
 import com.tgwsproxy.android.service.ExternalVpnMonitor
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
+import com.tgwsproxy.android.service.UpdateManager
 import com.tgwsproxy.android.vpn.CallsVpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,6 +96,8 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val stats by ProxyState.stats.collectAsStateWithLifecycle()
     val vpnStatus by CallsVpnState.status.collectAsStateWithLifecycle()
     val extVpn by ExternalVpnMonitor.state.collectAsStateWithLifecycle()
+    val updateState by UpdateManager.state.collectAsStateWithLifecycle()
+    val dismissedVersion by UpdateManager.dismissedVersion.collectAsStateWithLifecycle()
 
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
@@ -122,6 +129,16 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        UpdateBanner(
+            state = updateState,
+            dismissedVersion = dismissedVersion,
+            onUpdate = { release -> UpdateManager.startDownload(ctx, release) },
+            onInstall = { apkFile -> UpdateManager.installApk(ctx, apkFile) },
+            onCancel = { UpdateManager.cancelDownload() },
+            onOpenGitHub = { url -> UpdateManager.openReleasePage(ctx, url) },
+            onDismiss = { UpdateManager.dismissBanner() },
+        )
+
         StatusCard(status)
 
         if (extVpn.externalVpnActive) {
@@ -239,6 +256,184 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
 private fun linkFor(s: AppSettings, linkHost: String) =
     "tg://proxy?server=$linkHost&port=${s.port}&secret=dd${s.secret.lowercase()}"
+
+@Composable
+private fun UpdateBanner(
+    state: UpdateManager.State,
+    dismissedVersion: String?,
+    onUpdate: (UpdateChecker.ReleaseInfo) -> Unit,
+    onInstall: (java.io.File) -> Unit,
+    onCancel: () -> Unit,
+    onOpenGitHub: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    when (state) {
+        is UpdateManager.State.Available -> {
+            val r = state.release
+            if (dismissedVersion == r.version) return
+            val notes = remember(r.notes) { UpdateChecker.formatNotesPreview(r.notes) }
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.update_available_title, r.version),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.update_btn_dismiss),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.update_version_change, BuildConfig.VERSION_NAME, r.version),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (notes.isNotEmpty()) {
+                        Text(notes, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(onClick = { onUpdate(r) }) {
+                            Text(stringResource(R.string.update_btn_update))
+                        }
+                        TextButton(onClick = { onOpenGitHub(r.htmlUrl) }) {
+                            Text(stringResource(R.string.update_btn_github))
+                        }
+                    }
+                }
+            }
+        }
+
+        is UpdateManager.State.Downloading -> {
+            val r = state.release
+            val hasTotal = state.totalBytes > 0L
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.update_downloading_title, r.version),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (hasTotal) {
+                        LinearProgressIndicator(
+                            progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "${humanBytes(state.downloadedBytes)} / ${humanBytes(state.totalBytes)}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            humanBytes(state.downloadedBytes),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.update_btn_cancel))
+                    }
+                }
+            }
+        }
+
+        is UpdateManager.State.ReadyToInstall -> {
+            val r = state.release
+            if (dismissedVersion == r.version) return
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.update_ready_title, r.version),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.update_btn_dismiss),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.update_ready_text),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onInstall(state.apkFile) }) {
+                            Text(stringResource(R.string.update_btn_install))
+                        }
+                        TextButton(onClick = { onOpenGitHub(r.htmlUrl) }) {
+                            Text(stringResource(R.string.update_btn_github))
+                        }
+                    }
+                }
+            }
+        }
+
+        is UpdateManager.State.Error -> {
+            val r = state.release ?: return
+            if (dismissedVersion == r.version) return
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.update_error_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.update_btn_dismiss),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                    Text(
+                        state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onUpdate(r) }) {
+                            Text(stringResource(R.string.update_btn_retry))
+                        }
+                        TextButton(onClick = { onOpenGitHub(r.htmlUrl) }) {
+                            Text(stringResource(R.string.update_btn_github))
+                        }
+                    }
+                }
+            }
+        }
+
+        else -> Unit
+    }
+}
 
 @Composable
 private fun StatusCard(status: ProxyState.Status) {

@@ -172,4 +172,29 @@
     <string name="ext_vpn_calls_note">Важно: «Звонки Telegram (VPN)» нельзя включать одновременно с другим VPN (в Android работает только один VpnService).</string>
     <string name="label_bypass_ext_vpn">Пробовать обход чужого VPN</string>
     <string name="tip_bypass_ext_vpn">Пытается привязать сокеты MTProto-прокси к Wi-Fi/LTE при активном стороннем VPN (работает, только если этот VPN разрешает обход).</string>
+
+    <string name="update_available_title">Доступно обновление: v%1$s</string>
+    <string name="update_version_change">Сейчас: %1$s → Новая: v%2$s</string>
+    <string name="update_btn_update">Обновить</string>
+    <string name="update_btn_install">Установить</string>
+    <string name="update_btn_github">GitHub</string>
+    <string name="update_btn_check">Проверить обновления</string>
+    <string name="update_btn_cancel">Отмена</string>
+    <string name="update_btn_retry">Повторить</string>
+    <string name="update_btn_dismiss">Скрыть</string>
+    <string name="update_checking">Проверка обновлений…</string>
+    <string name="update_up_to_date">Установлена последняя версия (%1$s).</string>
+    <string name="update_downloading_title">Загрузка v%1$s…</string>
+    <string name="update_ready_title">Обновление v%1$s скачано</string>
+    <string name="update_ready_text">Нажмите «Установить». Android может попросить разрешить установку из этого источника.</string>
+    <string name="update_error_title">Не удалось обновиться</string>
+    <string name="update_err_no_releases">Релизы на GitHub пока не найдены.</string>
+    <string name="update_err_check">Не удалось проверить обновления: %1$s</string>
+    <string name="update_err_download">Ошибка загрузки: %1$s</string>
+    <string name="update_err_storage">Не удалось сохранить файл обновления.</string>
+    <string name="update_err_bad_file">Скачанный файл не является корректным APK.</string>
+    <string name="update_err_incomplete">Загрузка прервалась до завершения.</string>
+    <string name="update_err_checksum">Не совпала контрольная сумма SHA-256.</string>
+    <string name="update_err_install_perm">Разрешите установку из неизвестных источников в настройках Android.</string>
+    <string name="update_err_install">Не удалось открыть установщик: %1$s</string>
 </resources>

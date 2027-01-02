@@ -174,4 +174,29 @@
     <string name="ext_vpn_calls_note">Note: “Telegram Calls (VPN)” cannot run at the same time as another VPN (Android allows only one active VpnService).</string>
     <string name="label_bypass_ext_vpn">Try bypassing external VPN</string>
     <string name="tip_bypass_ext_vpn">Attempts to bind MTProto proxy sockets to Wi-Fi/LTE when another VPN is active (works only if that VPN allows bypass).</string>
+
+    <string name="update_available_title">Update available: v%1$s</string>
+    <string name="update_version_change">Current: %1$s → New: v%2$s</string>
+    <string name="update_btn_update">Update</string>
+    <string name="update_btn_install">Install</string>
+    <string name="update_btn_github">GitHub</string>
+    <string name="update_btn_check">Check for updates</string>
+    <string name="update_btn_cancel">Cancel</string>
+    <string name="update_btn_retry">Retry</string>
+    <string name="update_btn_dismiss">Dismiss</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You have the latest version (%1$s).</string>
+    <string name="update_downloading_title">Downloading v%1$s…</string>
+    <string name="update_ready_title">Update v%1$s downloaded</string>
+    <string name="update_ready_text">Tap “Install” to apply the update. Android may ask to allow installing unknown apps from TG WS Proxy.</string>
+    <string name="update_error_title">Update failed</string>
+    <string name="update_err_no_releases">No releases found on GitHub yet.</string>
+    <string name="update_err_check">Failed to check for updates: %1$s</string>
+    <string name="update_err_download">Download failed: %1$s</string>
+    <string name="update_err_storage">Failed to save the update file.</string>
+    <string name="update_err_bad_file">Downloaded file is not a valid APK.</string>
+    <string name="update_err_incomplete">Download was interrupted before completion.</string>
+    <string name="update_err_checksum">SHA-256 checksum mismatch.</string>
+    <string name="update_err_install_perm">Please allow installing unknown apps in Android settings.</string>
+    <string name="update_err_install">Could not open installer: %1$s</string>
 </resources>

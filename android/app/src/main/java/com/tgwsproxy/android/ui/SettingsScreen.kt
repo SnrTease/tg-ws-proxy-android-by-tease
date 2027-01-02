@@ -21,11 +21,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +56,8 @@ import com.tgwsproxy.android.core.CfDomains
 import com.tgwsproxy.android.core.ConfigParsing
 import com.tgwsproxy.android.core.Connectivity
 import com.tgwsproxy.android.core.ConnectivityResults
+import com.tgwsproxy.android.core.UpdateChecker
+import com.tgwsproxy.android.core.humanBytes
 import com.tgwsproxy.android.data.AppSettings
 import com.tgwsproxy.android.data.ProxyStrategy
 import com.tgwsproxy.android.data.SettingsError
@@ -63,6 +67,7 @@ import com.tgwsproxy.android.service.CallsVpnService
 import com.tgwsproxy.android.service.ExternalVpnMonitor
 import com.tgwsproxy.android.service.ProxyService
 import com.tgwsproxy.android.service.ProxyState
+import com.tgwsproxy.android.service.UpdateManager
 import com.tgwsproxy.android.vpn.WarpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -357,6 +362,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            UpdateSettingsSection(ctx)
             Spacer(Modifier.height(88.dp))
         }
 
@@ -403,6 +409,100 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             title = { Text(stringResource(R.string.test_title)) },
             text = { Text(lines.joinToString("\n")) },
         )
+    }
+}
+
+@Composable
+private fun UpdateSettingsSection(ctx: Context) {
+    val state by UpdateManager.state.collectAsStateWithLifecycle()
+    val checking = state is UpdateManager.State.Checking
+    val downloading = state is UpdateManager.State.Downloading
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = { UpdateManager.checkForUpdates(ctx, silent = false) },
+                enabled = !checking && !downloading,
+            ) {
+                if (checking) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.update_checking))
+                } else {
+                    Text(stringResource(R.string.update_btn_check))
+                }
+            }
+            TextButton(onClick = { UpdateManager.openReleasePage(ctx, UpdateChecker.RELEASES_PAGE_URL) }) {
+                Text(stringResource(R.string.update_btn_github))
+            }
+        }
+
+        when (val s = state) {
+            is UpdateManager.State.UpToDate -> {
+                Text(
+                    stringResource(R.string.update_up_to_date, s.currentVersion),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            is UpdateManager.State.Available -> {
+                Text(
+                    stringResource(R.string.update_available_title, s.release.version),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Button(onClick = { UpdateManager.startDownload(ctx, s.release) }) {
+                    Text(stringResource(R.string.update_btn_update))
+                }
+            }
+            is UpdateManager.State.Downloading -> {
+                Text(
+                    stringResource(R.string.update_downloading_title, s.release.version),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (s.totalBytes > 0L) {
+                    LinearProgressIndicator(
+                        progress = { (s.downloadedBytes.toFloat() / s.totalBytes.toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "${humanBytes(s.downloadedBytes)} / ${humanBytes(s.totalBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            is UpdateManager.State.ReadyToInstall -> {
+                Text(
+                    stringResource(R.string.update_ready_title, s.release.version),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Button(onClick = { UpdateManager.installApk(ctx, s.apkFile) }) {
+                    Text(stringResource(R.string.update_btn_install))
+                }
+            }
+            is UpdateManager.State.Error -> {
+                Text(
+                    s.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                if (s.release != null) {
+                    Button(onClick = { UpdateManager.startDownload(ctx, s.release) }) {
+                        Text(stringResource(R.string.update_btn_retry))
+                    }
+                }
+            }
+            else -> Unit
+        }
     }
 }
 
